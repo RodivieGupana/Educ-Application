@@ -1,0 +1,41 @@
+services:
+  - type: web
+    name: scisense
+    runtime: node
+    region: singapore
+    plan: 0.5c-512mb
+    buildCommand: npm ci --include=dev && npm run build
+    preDeployCommand: npm run render:release
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    maxShutdownDelaySeconds: 30
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: scisense-db
+          property: connectionString
+      - key: DATABASE_SSL
+        value: "false"
+      - key: DATABASE_POOL_SIZE
+        value: "10"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MEDIA_ROOT
+        value: /var/data/scisense/media
+    disk:
+      name: scisense-media
+      mountPath: /var/data/scisense
+      sizeGB: 10
+
+databases:
+  - name: scisense-db
+    region: singapore
+    plan: 0.1c-256mb
+    postgresMajorVersion: "18"
+    databaseName: scisense
+    user: scisense_app
+    diskSizeGB: 15
+    ipAllowList: []

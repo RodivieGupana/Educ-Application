@@ -16,6 +16,7 @@ type Token = { sub: string; role: Role }
 const app = express()
 const production = process.env.NODE_ENV === 'production'
 const port = Number(process.env.PORT || process.env.API_PORT || 3001)
+if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be a valid TCP port number.')
 const secret = process.env.JWT_SECRET
 if (!secret || secret.length < 32) throw new Error('JWT_SECRET must contain at least 32 characters.')
 const mediaRoot = path.resolve(process.env.MEDIA_ROOT || 'media/uploads')
@@ -26,11 +27,22 @@ const upload = multer({
   fileFilter: (_request, file, callback) => callback(null, /^(audio|video)\//.test(file.mimetype) || file.mimetype === 'text/vtt')
 })
 if (production) app.set('trust proxy', 1)
+app.disable('x-powered-by')
 
-const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173').split(',').map(value => value.trim())
+const defaultOrigins = production
+  ? process.env.RENDER_EXTERNAL_URL || ''
+  : 'http://localhost:5173,http://127.0.0.1:5173'
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || defaultOrigins)
+  .split(',')
+  .map(value => value.trim().replace(/\/$/, ''))
+  .filter(Boolean)
 app.use(cors({ origin: (origin, callback) => callback(null, !origin || !production || allowedOrigins.includes(origin)), credentials: true }))
 app.use(express.json({ limit: '100kb' }))
 app.use(cookieParser())
+app.use('/api', (_request, response, next) => {
+  response.setHeader('Cache-Control', 'no-store')
+  next()
+})
 app.use('/media', express.static(mediaRoot, { fallthrough: false, maxAge: production ? '1d' : 0 }))
 
 const studentRegistration = z.object({
@@ -524,7 +536,7 @@ app.use((error: unknown, _request: Request, response: Response, _next: NextFunct
   void _next
   if (error instanceof z.ZodError) return response.status(400).json({ message: error.issues[0]?.message || 'Check the information you entered.' })
   console.error(error)
-  response.status(500).json({ message: 'The local server encountered an error.' })
+  response.status(500).json({ message: 'The server encountered an error.' })
 })
 
-app.listen(port, '0.0.0.0', () => console.log(`Local API ready at http://localhost:${port}`))
+app.listen(port, '0.0.0.0', () => console.log(`SCISENSE server listening on 0.0.0.0:${port} (${production ? 'production' : 'development'})`))

@@ -98,7 +98,7 @@ The teacher dashboard supports fixed mode assignment with an audit trail, assess
 
 The production build uses `vite-plugin-pwa` and Workbox. It includes a generated manifest, standalone display mode, 192×192 and 512×512 PNG icons, a 512×512 maskable icon, service worker, install prompt support, manual Android instructions, and an offline fallback page. `/api/*` and `/media/*` are explicitly `NetworkOnly`, so authentication and private research data are never placed in service-worker runtime caches.
 
-PWA installation outside `localhost` requires HTTPS. Production deployment instructions are in `DEPLOYMENT.md`.
+PWA installation outside `localhost` requires HTTPS. The Render-ready production configuration, exact commands, environment variables, safe migration workflow, and Android installation steps are in [`DEPLOYMENT.md`](DEPLOYMENT.md). The root [`render.yaml`](render.yaml) provisions one Node Web Service, managed PostgreSQL, and persistent media storage in Singapore.
 
 ## Environment
 

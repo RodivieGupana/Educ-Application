@@ -3,17 +3,22 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "engines": {
+    "node": ">=20.19.0 <25.0.0"
+  },
   "scripts": {
     "dev": "concurrently -n API,WEB -c blue,green \"npm:dev:api\" \"npm:dev:web\"",
     "dev:web": "vite --host 0.0.0.0",
     "dev:api": "tsx watch server/index.ts",
     "db:setup": "powershell -ExecutionPolicy Bypass -File scripts/setup-database.ps1",
     "db:migrate": "tsx scripts/apply-migrations.ts",
+    "render:release": "npm run db:migrate",
     "content:import": "tsx scripts/import-content.ts",
     "content:audit": "tsx scripts/audit-content.ts",
     "test:preview": "tsx scripts/test-teacher-preview.ts",
     "pwa:assets": "pwa-assets-generator",
     "test:pwa": "node scripts/audit-pwa.mjs",
+    "test:production": "node scripts/smoke-production.mjs",
     "build": "tsc -b && vite build && tsc -p tsconfig.server.json",
     "start": "node server-dist/index.js",
     "lint": "eslint .",
