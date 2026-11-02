@@ -1,0 +1,14 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,700&display=swap');
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { font-family: 'DM Sans', sans-serif; color: #15323a; background: #fbfaf3; font-synthesis: none; }
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; min-height: 100vh; }
+h1, h2, h3 { font-family: 'Fraunces', serif; }
+button, input, select { font: inherit; }
+:focus-visible { outline: 3px solid #fbbf24; outline-offset: 2px; }
+.field { @apply w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-ink shadow-sm transition focus:border-leaf focus:ring-2 focus:ring-teal-100; }
+.label { @apply mb-1.5 block text-sm font-semibold text-slate-700; }
+.primary { @apply flex w-full items-center justify-center gap-2 rounded-xl bg-leaf px-5 py-3 font-bold text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60; }

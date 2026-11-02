@@ -1,0 +1,530 @@
+import 'dotenv/config'
+import { randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync } from 'node:fs'
+import path from 'node:path'
+import bcrypt from 'bcryptjs'
+import cookieParser from 'cookie-parser'
+import cors from 'cors'
+import express, { type NextFunction, type Request, type Response } from 'express'
+import jwt from 'jsonwebtoken'
+import multer from 'multer'
+import { z } from 'zod'
+import { db } from './db.js'
+
+type Role = 'student' | 'teacher'
+type Token = { sub: string; role: Role }
+const app = express()
+const production = process.env.NODE_ENV === 'production'
+const port = Number(process.env.PORT || process.env.API_PORT || 3001)
+const secret = process.env.JWT_SECRET
+if (!secret || secret.length < 32) throw new Error('JWT_SECRET must contain at least 32 characters.')
+const mediaRoot = path.resolve(process.env.MEDIA_ROOT || 'media/uploads')
+mkdirSync(mediaRoot, { recursive: true })
+const upload = multer({
+  storage: multer.diskStorage({ destination: mediaRoot, filename: (_request, file, callback) => callback(null, `${randomUUID()}${path.extname(file.originalname).toLowerCase()}`) }),
+  limits: { fileSize: 250 * 1024 * 1024 },
+  fileFilter: (_request, file, callback) => callback(null, /^(audio|video)\//.test(file.mimetype) || file.mimetype === 'text/vtt')
+})
+if (production) app.set('trust proxy', 1)
+
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173').split(',').map(value => value.trim())
+app.use(cors({ origin: (origin, callback) => callback(null, !origin || !production || allowedOrigins.includes(origin)), credentials: true }))
+app.use(express.json({ limit: '100kb' }))
+app.use(cookieParser())
+app.use('/media', express.static(mediaRoot, { fallthrough: false, maxAge: production ? '1d' : 0 }))
+
+const studentRegistration = z.object({
+  fullName: z.string().trim().min(2).max(100),
+  gradeLevel: z.literal('Grade 10'),
+  section: z.string().trim().min(1).max(50),
+  email: z.email().trim().toLowerCase(),
+  password: z.string().min(8).max(72)
+})
+const loginInput = z.object({ email: z.email().trim().toLowerCase(), password: z.string().min(1).max(72) })
+
+function setSession(response: Response, user: Token) {
+  const token = jwt.sign(user, secret!, { expiresIn: '12h' })
+  response.cookie('agham_session', token, { httpOnly: true, sameSite: 'lax', secure: production, maxAge: 12 * 60 * 60 * 1000 })
+}
+
+function authenticate(request: Request, response: Response, next: NextFunction) {
+  try {
+    response.locals.user = jwt.verify(request.cookies.agham_session || '', secret!) as Token
+    next()
+  } catch { response.status(401).json({ message: 'Please sign in to continue.' }) }
+}
+
+function requireRole(role: Role) {
+  return (request: Request, response: Response, next: NextFunction) => authenticate(request, response, async () => {
+    if (response.locals.user.role !== role) return response.status(403).json({ message: 'You do not have permission to access this resource.' })
+    try {
+      if (role === 'teacher') {
+        const authorized = await db.query("select 1 from users where id=$1 and role='teacher' and teacher_authorized=true", [response.locals.user.sub])
+        if (!authorized.rowCount) return response.status(403).json({ message: 'This teacher account is not authorized.' })
+      }
+      next()
+    } catch (error) { next(error) }
+  })
+}
+
+async function studentCanOpenSession(studentId: string, sessionNumber: number) {
+  const pretest = await db.query(`select 1 from assessment_attempts aa join assessments a on a.id=aa.assessment_id
+    where aa.student_id=$1 and aa.official and aa.submitted_at is not null and a.kind='pretest'`, [studentId])
+  if (!pretest.rowCount) return false
+  if (sessionNumber === 1) return true
+  const previous = await db.query(`select 1 from session_progress sp join learning_sessions s on s.id=sp.session_id
+    where sp.student_id=$1 and s.session_number=$2 and sp.status='completed'`, [studentId, sessionNumber - 1])
+  return Boolean(previous.rowCount)
+}
+
+const profileColumns = 'id, full_name, role, grade_level, section, teacher_authorized, research_id, learning_mode'
+
+app.get('/api/health', async (_request, response, next) => {
+  try { await db.query('select 1'); response.json({ ok: true }) }
+  catch (error) { next(error) }
+})
+
+app.post('/api/auth/register', async (request, response, next) => {
+  try {
+    const input = studentRegistration.parse(request.body)
+    const passwordHash = await bcrypt.hash(input.password, 12)
+    const result = await db.query(
+      `insert into users (email, password_hash, full_name, role, grade_level, section)
+       values ($1, $2, $3, 'student', $4, $5)
+       returning ${profileColumns}`,
+      [input.email, passwordHash, input.fullName, input.gradeLevel, input.section]
+    )
+    const profile = result.rows[0]
+    setSession(response, { sub: profile.id, role: profile.role })
+    response.status(201).json({ profile })
+  } catch (error: unknown) {
+    if (typeof error === 'object' && error && 'code' in error && error.code === '23505') return response.status(409).json({ message: 'An account with that email already exists.' })
+    next(error)
+  }
+})
+
+app.post('/api/auth/login', async (request, response, next) => {
+  try {
+    const input = loginInput.parse(request.body)
+    const result = await db.query(`select ${profileColumns}, password_hash from users where email = $1`, [input.email])
+    const user = result.rows[0]
+    if (!user || !(await bcrypt.compare(input.password, user.password_hash))) return response.status(401).json({ message: 'Incorrect email or password.' })
+    if (user.role === 'teacher' && !user.teacher_authorized) return response.status(403).json({ message: 'This teacher account is not authorized.' })
+    delete user.password_hash
+    setSession(response, { sub: user.id, role: user.role })
+    response.json({ profile: user })
+  } catch (error) { next(error) }
+})
+
+app.get('/api/auth/me', authenticate, async (_request, response) => {
+  const result = await db.query(`select ${profileColumns} from users where id = $1`, [response.locals.user.sub])
+  if (!result.rows[0]) return response.status(401).json({ message: 'Account no longer exists.' })
+  response.json({ profile: result.rows[0] })
+})
+
+app.post('/api/auth/logout', (_request, response) => {
+  response.clearCookie('agham_session', { httpOnly: true, sameSite: 'lax', secure: production })
+  response.json({ ok: true })
+})
+
+app.get('/api/student/dashboard', requireRole('student'), async (_request, response, next) => {
+  try {
+    const studentId = response.locals.user.sub
+    const profile = await db.query(`select ${profileColumns} from users where id=$1`, [studentId])
+    const assessmentState = await db.query(`select a.id,a.kind,a.status,count(q.id)::int as item_count,
+      count(q.id) filter(where q.correct_option is null)::int as missing_keys,
+      exists(select 1 from assessment_attempts aa where aa.assessment_id=a.id and aa.student_id=$1 and aa.official and aa.submitted_at is not null) as completed,
+      (select aa.score from assessment_attempts aa where aa.assessment_id=a.id and aa.student_id=$1 and aa.official and aa.submitted_at is not null) as score,
+      (select aa.total_items from assessment_attempts aa where aa.assessment_id=a.id and aa.student_id=$1 and aa.official and aa.submitted_at is not null) as total_items,
+      (select aa.percentage from assessment_attempts aa where aa.assessment_id=a.id and aa.student_id=$1 and aa.official and aa.submitted_at is not null) as percentage
+      from assessments a left join assessment_questions q on q.assessment_id=a.id where a.kind in ('pretest','posttest')
+      group by a.id,a.kind,a.status order by a.kind`, [studentId])
+    const sessions = await db.query(`select s.id,s.session_number,s.title,s.objective,s.status,
+      coalesce(sp.status,'not_started') as progress_status,sp.last_part_number,sp.completed_at,
+      aa.score,aa.total_items
+      from learning_sessions s
+      left join session_progress sp on sp.session_id=s.id and sp.student_id=$1
+      left join assessments a on a.session_id=s.id and a.kind='session'
+      left join assessment_attempts aa on aa.assessment_id=a.id and aa.student_id=$1 and aa.official and aa.submitted_at is not null
+      order by s.session_number`, [studentId])
+    const completed = sessions.rows.filter(item => item.progress_status === 'completed').length
+    const pretest = assessmentState.rows.find(item => item.kind === 'pretest')
+    response.json({ profile: profile.rows[0], pretest, posttest: assessmentState.rows.find(item => item.kind === 'posttest'), sessions: sessions.rows.map(item => ({ ...item, unlocked: Boolean(pretest?.completed) && (item.session_number === 1 || sessions.rows[item.session_number - 2]?.progress_status === 'completed') })), completedSessions: completed, completionPercentage: completed / 8 * 100 })
+  } catch (error) { next(error) }
+})
+
+app.get('/api/student/results', requireRole('student'), async (_request, response, next) => {
+  try {
+    const studentId = response.locals.user.sub
+    const overall = await db.query(`select a.kind,aa.score,aa.total_items,aa.percentage,aa.submitted_at from assessments a
+      left join assessment_attempts aa on aa.assessment_id=a.id and aa.student_id=$1 and aa.official
+      where a.kind in('pretest','posttest') order by a.kind`, [studentId])
+    const sessions = await db.query(`select s.session_number,s.title,aa.score,aa.total_items,aa.percentage,aa.submitted_at
+      from learning_sessions s left join assessments a on a.session_id=s.id and a.kind='session'
+      left join assessment_attempts aa on aa.assessment_id=a.id and aa.student_id=$1 and aa.official
+      order by s.session_number`, [studentId])
+    const pre = overall.rows.find(item => item.kind === 'pretest')
+    const post = overall.rows.find(item => item.kind === 'posttest')
+    response.json({ pretest: pre ?? null, posttest: post ?? null, improvement: pre?.percentage != null && post?.percentage != null ? Number(post.percentage) - Number(pre.percentage) : null, sessions: sessions.rows })
+  } catch (error) { next(error) }
+})
+
+app.get('/api/student/sessions/:number', requireRole('student'), async (request, response, next) => {
+  try {
+    const sessionNumber = Number(request.params.number)
+    if (!Number.isInteger(sessionNumber) || sessionNumber < 1 || sessionNumber > 8) return response.status(400).json({ message: 'Invalid session number.' })
+    const studentId = response.locals.user.sub
+    const student = await db.query('select learning_mode from users where id=$1', [studentId])
+    const mode = student.rows[0]?.learning_mode
+    if (!mode) return response.status(409).json({ message: 'Your teacher has not assigned your learning mode yet.' })
+    if (!(await studentCanOpenSession(studentId, sessionNumber))) return response.status(403).json({ message: 'Complete the previous required step before opening this session.' })
+    const session = await db.query('select * from learning_sessions where session_number=$1', [sessionNumber])
+    if (!session.rows[0] || session.rows[0].status !== 'published') return response.status(409).json({ message: 'This session has not been published by your teacher yet.' })
+    const parts = await db.query(`select lp.*,lpp.completed_at,ma.id as media_asset_id,ma.storage_path,ma.mime_type,ma.caption_path
+      from lesson_parts lp left join lesson_part_progress lpp on lpp.lesson_part_id=lp.id and lpp.student_id=$1
+      left join media_assets ma on ma.lesson_part_id=lp.id and ma.status='published'
+      where lp.session_id=$2 and lp.mode=$3 order by lp.part_number`, [studentId, session.rows[0].id, mode])
+    const vocabulary = await db.query('select id,term,simple_meaning,example,bisaya,tagalog from vocabulary_terms where session_id=$1 order by term', [session.rows[0].id])
+    const checks = mode === 'A' ? await db.query(`select sc.*,scr.response_text,scr.submitted_at from story_checks sc left join story_check_responses scr on scr.story_check_id=sc.id and scr.student_id=$1 where sc.session_id=$2 order by sc.position`, [studentId, session.rows[0].id]) : { rows: [] }
+    const assessment = await db.query(`select a.id,a.status,count(q.id)::int item_count,count(q.id) filter(where q.correct_option is null)::int missing_keys from assessments a left join assessment_questions q on q.assessment_id=a.id where a.session_id=$1 and a.kind='session' group by a.id`, [session.rows[0].id])
+    response.json({ session: session.rows[0], mode, parts: parts.rows, vocabulary: vocabulary.rows, storyChecks: checks.rows, assessment: assessment.rows[0] ?? null, missingMedia: mode !== 'A' && parts.rows.some(part => !part.media_asset_id) })
+  } catch (error) { next(error) }
+})
+
+app.post('/api/student/parts/:id/complete', requireRole('student'), async (request, response, next) => {
+  const client = await db.connect()
+  try {
+    const studentId = response.locals.user.sub
+    const part = await db.query(`select lp.id,lp.part_number,lp.session_id,s.session_number,lp.mode,
+      exists(select 1 from media_assets ma where ma.lesson_part_id=lp.id and ma.status='published') as has_media
+      from lesson_parts lp join learning_sessions s on s.id=lp.session_id where lp.id=$1`, [request.params.id])
+    if (!part.rows[0] || !(await studentCanOpenSession(studentId, part.rows[0].session_number))) return response.status(403).json({ message: 'This lesson part is locked.' })
+    const user = await db.query('select learning_mode from users where id=$1', [studentId])
+    if (user.rows[0].learning_mode !== part.rows[0].mode) return response.status(403).json({ message: 'This content is not assigned to your learning mode.' })
+    if (part.rows[0].mode !== 'A' && !part.rows[0].has_media) return response.status(409).json({ message: 'The required authorized media has not been published.' })
+    await client.query('begin')
+    await client.query(`insert into lesson_part_progress(student_id,lesson_part_id,playback_seconds) values($1,$2,$3) on conflict(student_id,lesson_part_id) do update set playback_seconds=greatest(lesson_part_progress.playback_seconds,excluded.playback_seconds)`, [studentId, part.rows[0].id, Number(request.body.playbackSeconds || 0)])
+    await client.query(`insert into session_progress(student_id,session_id,status,started_at,last_part_number) values($1,$2,'in_progress',now(),$3)
+      on conflict(student_id,session_id) do update set status=case when session_progress.status='completed' then 'completed'::progress_status else 'in_progress'::progress_status end,last_part_number=greatest(session_progress.last_part_number,excluded.last_part_number),started_at=coalesce(session_progress.started_at,now())`, [studentId, part.rows[0].session_id, part.rows[0].part_number])
+    await client.query('commit')
+    response.json({ ok: true })
+  } catch (error) { await client.query('rollback'); next(error) }
+  finally { client.release() }
+})
+
+app.post('/api/student/story-checks/:id', requireRole('student'), async (request, response, next) => {
+  try {
+    const input = z.object({ response: z.string().trim().min(1).max(2000) }).parse(request.body)
+    const check = await db.query(`select sc.id,s.session_number from story_checks sc join learning_sessions s on s.id=sc.session_id where sc.id=$1`, [request.params.id])
+    if (!check.rows[0] || !(await studentCanOpenSession(response.locals.user.sub, check.rows[0].session_number))) return response.status(403).json({ message: 'This story check is locked.' })
+    await db.query(`insert into story_check_responses(student_id,story_check_id,response_text) values($1,$2,$3)
+      on conflict(student_id,story_check_id) do update set response_text=excluded.response_text,submitted_at=now()`, [response.locals.user.sub, request.params.id, input.response])
+    response.json({ ok: true })
+  } catch (error) { next(error) }
+})
+
+app.get('/api/student/assessments/:id', requireRole('student'), async (request, response, next) => {
+  try {
+    const studentId = response.locals.user.sub
+    const assessment = await db.query(`select a.*,s.session_number from assessments a left join learning_sessions s on s.id=a.session_id where a.id=$1`, [request.params.id])
+    const item = assessment.rows[0]
+    if (!item || item.status !== 'published') return response.status(409).json({ message: 'This assessment is not available yet.' })
+    if (item.kind === 'pretest') {
+      const mode = await db.query('select learning_mode from users where id=$1', [studentId])
+      if (!mode.rows[0]?.learning_mode) return response.status(409).json({ message: 'Your teacher must assign your learning mode first.' })
+    }
+    if (item.kind === 'session') {
+      if (!(await studentCanOpenSession(studentId, item.session_number))) return response.status(403).json({ message: 'This assessment is locked.' })
+      const mode = await db.query('select learning_mode from users where id=$1', [studentId])
+      const parts = await db.query(`select count(*)::int total,count(lpp.lesson_part_id)::int completed from lesson_parts lp left join lesson_part_progress lpp on lpp.lesson_part_id=lp.id and lpp.student_id=$1 where lp.session_id=$2 and lp.mode=$3`, [studentId, item.session_id, mode.rows[0].learning_mode])
+      if (!parts.rows[0].total || parts.rows[0].completed < parts.rows[0].total) return response.status(409).json({ message: 'Complete every required learning part first.' })
+      if (mode.rows[0].learning_mode === 'A') {
+        const checks = await db.query(`select count(*)::int total,count(scr.story_check_id)::int completed from story_checks sc left join story_check_responses scr on scr.story_check_id=sc.id and scr.student_id=$1 where sc.session_id=$2`, [studentId, item.session_id])
+        if (checks.rows[0].completed < checks.rows[0].total) return response.status(409).json({ message: 'Complete every story check first.' })
+      }
+    }
+    if (item.kind === 'posttest') {
+      const completed = await db.query(`select 1 from session_progress sp join learning_sessions s on s.id=sp.session_id where sp.student_id=$1 and s.session_number=8 and sp.status='completed'`, [studentId])
+      if (!completed.rowCount) return response.status(403).json({ message: 'Complete Session 8 first.' })
+    }
+    const questions = await db.query('select id,position,prompt,options from assessment_questions where assessment_id=$1 order by position', [item.id])
+    response.json({ assessment: { id: item.id, kind: item.kind, title: item.title, sessionNumber: item.session_number }, questions: questions.rows })
+  } catch (error) { next(error) }
+})
+
+app.post('/api/student/assessments/:id/submit', requireRole('student'), async (request, response, next) => {
+  const client = await db.connect()
+  try {
+    const input = z.object({ answers: z.array(z.object({ questionId: z.string().uuid(), selectedOption: z.number().int().min(0).max(3) })) }).parse(request.body)
+    const studentId = response.locals.user.sub
+    await client.query('begin')
+    const assessment = await client.query(`select a.*,s.session_number from assessments a left join learning_sessions s on s.id=a.session_id where a.id=$1 and a.status='published' for update`, [request.params.id])
+    const item = assessment.rows[0]
+    if (!item) { await client.query('rollback'); return response.status(409).json({ message: 'This assessment is not available.' }) }
+    if (item.kind === 'pretest') {
+      const mode = await client.query('select learning_mode from users where id=$1', [studentId])
+      if (!mode.rows[0]?.learning_mode) { await client.query('rollback'); return response.status(409).json({ message: 'Your teacher must assign your learning mode first.' }) }
+    }
+    if (item.kind === 'session') {
+      if (!(await studentCanOpenSession(studentId, item.session_number))) { await client.query('rollback'); return response.status(403).json({ message: 'This session is locked.' }) }
+      const mode = await client.query('select learning_mode from users where id=$1', [studentId])
+      const parts = await client.query(`select count(*)::int total,count(lpp.lesson_part_id)::int completed from lesson_parts lp left join lesson_part_progress lpp on lpp.lesson_part_id=lp.id and lpp.student_id=$1 where lp.session_id=$2 and lp.mode=$3`, [studentId, item.session_id, mode.rows[0].learning_mode])
+      if (!parts.rows[0].total || parts.rows[0].completed < parts.rows[0].total) { await client.query('rollback'); return response.status(409).json({ message: 'Complete every required learning part first.' }) }
+      if (mode.rows[0].learning_mode === 'A') {
+        const checks = await client.query(`select count(*)::int total,count(scr.story_check_id)::int completed from story_checks sc left join story_check_responses scr on scr.story_check_id=sc.id and scr.student_id=$1 where sc.session_id=$2`, [studentId, item.session_id])
+        if (checks.rows[0].completed < checks.rows[0].total) { await client.query('rollback'); return response.status(409).json({ message: 'Complete every story check first.' }) }
+      }
+    }
+    if (item.kind === 'posttest') {
+      const completed = await client.query(`select 1 from session_progress sp join learning_sessions s on s.id=sp.session_id where sp.student_id=$1 and s.session_number=8 and sp.status='completed'`, [studentId])
+      if (!completed.rowCount) { await client.query('rollback'); return response.status(403).json({ message: 'Complete Session 8 first.' }) }
+    }
+    const previous = await client.query('select 1 from assessment_attempts where student_id=$1 and assessment_id=$2 and official', [studentId, item.id])
+    if (previous.rowCount) { await client.query('rollback'); return response.status(409).json({ message: 'Your official attempt has already been submitted.' }) }
+    const questions = await client.query('select id,correct_option from assessment_questions where assessment_id=$1 order by position', [item.id])
+    if (!questions.rowCount || questions.rows.some(question => question.correct_option === null) || input.answers.length !== questions.rowCount) { await client.query('rollback'); return response.status(409).json({ message: 'This assessment is incomplete or still awaiting teacher approval.' }) }
+    const selected = new Map(input.answers.map(answer => [answer.questionId, answer.selectedOption]))
+    if (questions.rows.some(question => !selected.has(question.id))) { await client.query('rollback'); return response.status(400).json({ message: 'Every question must be answered.' }) }
+    const score = questions.rows.filter(question => selected.get(question.id) === question.correct_option).length
+    const attempt = await client.query<{ id: string }>(`insert into assessment_attempts(student_id,assessment_id,official,submitted_at,score,total_items,percentage,content_version_id)
+      values($1,$2,true,now(),$3,$4,$5,$6) returning id`, [studentId, item.id, score, questions.rowCount, score / questions.rowCount * 100, item.content_version_id])
+    for (const question of questions.rows) await client.query(`insert into assessment_answers(attempt_id,question_id,selected_option,is_correct) values($1,$2,$3,$4)`, [attempt.rows[0].id, question.id, selected.get(question.id), selected.get(question.id) === question.correct_option])
+    if (item.kind === 'session') await client.query(`insert into session_progress(student_id,session_id,status,started_at,learning_completed_at,completed_at) values($1,$2,'completed',now(),now(),now())
+      on conflict(student_id,session_id) do update set status='completed',learning_completed_at=coalesce(session_progress.learning_completed_at,now()),completed_at=now()`, [studentId, item.session_id])
+    await client.query('commit')
+    response.json({ score, total: questions.rowCount, percentage: score / questions.rowCount * 100 })
+  } catch (error) { await client.query('rollback'); next(error) }
+  finally { client.release() }
+})
+
+app.get('/api/teacher/students', requireRole('teacher'), async (_request, response, next) => {
+  try {
+    const result = await db.query(`select u.id,u.research_id,u.full_name,u.grade_level,u.section,u.learning_mode,
+      count(sp.session_id) filter(where sp.status='completed')::int as sessions_completed
+      from users u left join session_progress sp on sp.student_id=u.id where u.role='student'
+      group by u.id order by u.section,u.full_name`)
+    response.json({ students: result.rows })
+  } catch (error) { next(error) }
+})
+
+app.get('/api/teacher/export.csv', requireRole('teacher'), async (_request, response, next) => {
+  try {
+    const result = await db.query(`select u.research_id,u.learning_mode,u.grade_level,u.section,
+      (select aa.score from assessment_attempts aa join assessments a on a.id=aa.assessment_id where aa.student_id=u.id and aa.official and a.kind='pretest') as pretest_score,
+      (select aa.percentage from assessment_attempts aa join assessments a on a.id=aa.assessment_id where aa.student_id=u.id and aa.official and a.kind='pretest') as pretest_percent,
+      (select aa.score from assessment_attempts aa join assessments a on a.id=aa.assessment_id where aa.student_id=u.id and aa.official and a.kind='posttest') as posttest_score,
+      (select aa.percentage from assessment_attempts aa join assessments a on a.id=aa.assessment_id where aa.student_id=u.id and aa.official and a.kind='posttest') as posttest_percent,
+      count(sp.session_id) filter(where sp.status='completed')::int as sessions_completed
+      from users u left join session_progress sp on sp.student_id=u.id where u.role='student' group by u.id order by u.research_id`)
+    const columns = ['research_id','learning_mode','grade_level','section','sessions_completed','pretest_score','pretest_percent','posttest_score','posttest_percent']
+    const escape = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`
+    const csv = [columns.join(','), ...result.rows.map(row => columns.map(column => escape(row[column])).join(','))].join('\r\n')
+    response.type('text/csv').attachment('scisense-research-results.csv').send(csv)
+  } catch (error) { next(error) }
+})
+
+app.patch('/api/teacher/students/:id/mode', requireRole('teacher'), async (request, response, next) => {
+  const client = await db.connect()
+  try {
+    const input = z.object({ mode: z.enum(['A','B','C']), reason: z.string().trim().max(500).optional() }).parse(request.body)
+    await client.query('begin')
+    const student = await client.query("select learning_mode from users where id=$1 and role='student' for update", [request.params.id])
+    if (!student.rows[0]) { await client.query('rollback'); return response.status(404).json({ message: 'Student not found.' }) }
+    const started = await client.query('select 1 from session_progress where student_id=$1 and status<>\'not_started\' limit 1', [request.params.id])
+    if (started.rowCount && student.rows[0].learning_mode && student.rows[0].learning_mode !== input.mode) { await client.query('rollback'); return response.status(409).json({ message: 'Mode cannot be changed after the intervention has started.' }) }
+    await client.query('update users set learning_mode=$1,updated_at=now() where id=$2', [input.mode, request.params.id])
+    await client.query('insert into mode_assignment_audit(student_id,previous_mode,assigned_mode,assigned_by,reason) values($1,$2,$3,$4,$5)', [request.params.id, student.rows[0].learning_mode, input.mode, response.locals.user.sub, input.reason || null])
+    await client.query('commit')
+    response.json({ ok: true })
+  } catch (error) { await client.query('rollback'); next(error) }
+  finally { client.release() }
+})
+
+app.get('/api/teacher/content-readiness', requireRole('teacher'), async (_request, response, next) => {
+  try {
+    const sessions = await db.query(`select s.id,s.session_number,s.title,s.status,
+      count(distinct lp.id) filter(where lp.mode='A')::int as read_parts,
+      count(distinct lp.id) filter(where lp.mode='B')::int as audio_parts,
+      count(distinct lp.id) filter(where lp.mode='C')::int as video_parts,
+      count(distinct ma.id) filter(where ma.kind='audio' and ma.status='published')::int as audio_assets,
+      count(distinct ma.id) filter(where ma.kind='video' and ma.status='published')::int as video_assets,
+      (array_agg(distinct a.id) filter(where a.id is not null))[1] as assessment_id,
+      count(distinct q.id)::int as assessment_items,
+      count(distinct q.id) filter(where q.correct_option is null)::int as missing_keys
+      from learning_sessions s left join lesson_parts lp on lp.session_id=s.id left join media_assets ma on ma.session_id=s.id
+      left join assessments a on a.session_id=s.id and a.kind='session' left join assessment_questions q on q.assessment_id=a.id
+      group by s.id order by s.session_number`)
+    const overall = await db.query(`select a.id,a.kind,a.status,count(q.id)::int item_count,count(q.id) filter(where q.correct_option is null)::int missing_keys from assessments a left join assessment_questions q on q.assessment_id=a.id where a.kind in('pretest','posttest') group by a.id order by a.kind`)
+    response.json({ sessions: sessions.rows, overall: overall.rows })
+  } catch (error) { next(error) }
+})
+
+app.get('/api/teacher/sessions/:number/preview', requireRole('teacher'), async (request, response, next) => {
+  try {
+    const sessionNumber = Number(request.params.number)
+    if (!Number.isInteger(sessionNumber) || sessionNumber < 1 || sessionNumber > 8) return response.status(400).json({ message: 'Invalid session number.' })
+    const session = await db.query('select id,session_number,title,objective,status from learning_sessions where session_number=$1', [sessionNumber])
+    if (!session.rows[0]) return response.status(404).json({ message: 'Session not found.' })
+    const sessionId = session.rows[0].id
+    const parts = await db.query(`select id,part_number,title,body,source_locator
+      from lesson_parts where session_id=$1 and mode='A' order by part_number`, [sessionId])
+    const vocabulary = await db.query(`select id,term,simple_meaning,example,bisaya,tagalog,source_locator
+      from vocabulary_terms where session_id=$1 order by term`, [sessionId])
+    const storyChecks = await db.query(`select id,position,prompt,source_locator
+      from story_checks where session_id=$1 order by position`, [sessionId])
+    const assessment = await db.query(`select a.id,a.title,a.status,a.content_version_id
+      from assessments a where a.session_id=$1 and a.kind='session' order by a.created_at desc limit 1`, [sessionId])
+    const questions = assessment.rows[0]
+      ? await db.query(`select id,position,prompt,options,correct_option,explanation,source_locator
+          from assessment_questions where assessment_id=$1 order by position`, [assessment.rows[0].id])
+      : { rows: [] }
+    response.json({
+      preview: true,
+      persisted: false,
+      session: session.rows[0],
+      parts: parts.rows,
+      vocabulary: vocabulary.rows,
+      storyChecks: storyChecks.rows,
+      assessment: assessment.rows[0] ?? null,
+      questions: questions.rows
+    })
+  } catch (error) { next(error) }
+})
+
+app.get('/api/teacher/sessions/:number/media', requireRole('teacher'), async (request, response, next) => {
+  try {
+    const result = await db.query(`select s.session_number,s.title,lp.id as part_id,lp.mode,lp.part_number,lp.title as part_title,
+      ma.id as asset_id,ma.kind,ma.original_name,ma.mime_type,ma.caption_path,ma.status,ma.uploaded_at
+      from learning_sessions s join lesson_parts lp on lp.session_id=s.id and lp.mode in('B','C')
+      left join media_assets ma on ma.lesson_part_id=lp.id and ma.kind=case when lp.mode='B' then 'audio'::media_kind else 'video'::media_kind end
+      where s.session_number=$1 order by lp.mode,lp.part_number`, [Number(request.params.number)])
+    if (!result.rowCount) return response.status(404).json({ message: 'Session media outline not found.' })
+    response.json({ sessionNumber: result.rows[0].session_number, title: result.rows[0].title, parts: result.rows })
+  } catch (error) { next(error) }
+})
+
+app.post('/api/teacher/parts/:id/media', requireRole('teacher'), upload.single('file'), async (request, response, next) => {
+  try {
+    if (!request.file) return response.status(400).json({ message: 'Choose an audio or video file.' })
+    const part = await db.query(`select lp.id,lp.session_id,lp.mode from lesson_parts lp where lp.id=$1 and lp.mode in('B','C')`, [request.params.id])
+    if (!part.rows[0]) return response.status(404).json({ message: 'Audio/video lesson part not found.' })
+    const expected = part.rows[0].mode === 'B' ? 'audio' : 'video'
+    if (!request.file.mimetype.startsWith(`${expected}/`)) return response.status(400).json({ message: `This part requires a real ${expected} file.` })
+    const result = await db.query(`insert into media_assets(session_id,lesson_part_id,kind,original_name,storage_path,mime_type,status,uploaded_by)
+      values($1,$2,$3,$4,$5,$6,'draft',$7)
+      on conflict(lesson_part_id,kind) where lesson_part_id is not null do update set original_name=excluded.original_name,storage_path=excluded.storage_path,mime_type=excluded.mime_type,status='draft',uploaded_by=excluded.uploaded_by,uploaded_at=now()
+      returning id,status`, [part.rows[0].session_id, part.rows[0].id, expected, request.file.originalname, request.file.filename, request.file.mimetype, response.locals.user.sub])
+    response.status(201).json({ asset: result.rows[0] })
+  } catch (error) { next(error) }
+})
+
+app.post('/api/teacher/media/:id/publish', requireRole('teacher'), async (request, response, next) => {
+  try {
+    const asset = await db.query('select id,kind,caption_path from media_assets where id=$1', [request.params.id])
+    if (!asset.rows[0]) return response.status(404).json({ message: 'Media asset not found.' })
+    if (asset.rows[0].kind === 'video' && !asset.rows[0].caption_path) return response.status(409).json({ message: 'Upload a WebVTT caption file before publishing this video.' })
+    const result = await db.query("update media_assets set status='published' where id=$1 returning id", [request.params.id])
+    if (!result.rowCount) return response.status(404).json({ message: 'Media asset not found.' })
+    response.json({ ok: true })
+  } catch (error) { next(error) }
+})
+
+app.post('/api/teacher/media/:id/caption', requireRole('teacher'), upload.single('file'), async (request, response, next) => {
+  try {
+    if (!request.file || path.extname(request.file.originalname).toLowerCase() !== '.vtt') return response.status(400).json({ message: 'Choose a valid WebVTT (.vtt) caption file.' })
+    const result = await db.query("update media_assets set caption_path=$1,status='draft' where id=$2 and kind='video' returning id,caption_path", [request.file.filename, request.params.id])
+    if (!result.rowCount) return response.status(404).json({ message: 'Video asset not found.' })
+    response.json({ asset: result.rows[0] })
+  } catch (error) { next(error) }
+})
+
+app.get('/api/teacher/assessments/:id', requireRole('teacher'), async (request, response, next) => {
+  try {
+    const assessment = await db.query('select id,kind,title,status,session_id from assessments where id=$1', [request.params.id])
+    if (!assessment.rows[0]) return response.status(404).json({ message: 'Assessment not found.' })
+    const questions = await db.query('select id,position,prompt,options,correct_option,explanation,source_locator from assessment_questions where assessment_id=$1 order by position', [request.params.id])
+    response.json({ assessment: assessment.rows[0], questions: questions.rows })
+  } catch (error) { next(error) }
+})
+
+app.put('/api/teacher/assessments/:id/questions', requireRole('teacher'), async (request, response, next) => {
+  const client = await db.connect()
+  try {
+    const input = z.object({ questions: z.array(z.object({ prompt: z.string().trim().min(1), options: z.array(z.string().trim().min(1)).length(4), correctOption: z.number().int().min(0).max(3), explanation: z.string().trim().optional() })).min(1).max(40) }).parse(request.body)
+    await client.query('begin')
+    const assessment = await client.query('select id,kind,status from assessments where id=$1 for update', [request.params.id])
+    if (!assessment.rows[0]) { await client.query('rollback'); return response.status(404).json({ message: 'Assessment not found.' }) }
+    const attempts = await client.query('select 1 from assessment_attempts where assessment_id=$1 and official limit 1', [request.params.id])
+    if (attempts.rowCount) { await client.query('rollback'); return response.status(409).json({ message: 'Official attempts exist, so this assessment version cannot be edited.' }) }
+    await client.query('delete from assessment_questions where assessment_id=$1', [request.params.id])
+    for (let index = 0; index < input.questions.length; index++) {
+      const question = input.questions[index]
+      await client.query(`insert into assessment_questions(assessment_id,position,prompt,options,correct_option,explanation,source_locator)
+        values($1,$2,$3,$4,$5,$6,'Teacher-approved import')`, [request.params.id, index + 1, question.prompt, JSON.stringify(question.options), question.correctOption, question.explanation || null])
+    }
+    await client.query("update assessments set status='draft',approved_by=null,approved_at=null where id=$1", [request.params.id])
+    await client.query('commit')
+    response.json({ ok: true, itemCount: input.questions.length })
+  } catch (error) { await client.query('rollback'); next(error) }
+  finally { client.release() }
+})
+
+app.patch('/api/teacher/questions/:id/key', requireRole('teacher'), async (request, response, next) => {
+  try {
+    const input = z.object({ correctOption: z.number().int().min(0).max(3), explanation: z.string().trim().optional() }).parse(request.body)
+    const locked = await db.query(`select 1 from assessment_questions q join assessment_attempts aa on aa.assessment_id=q.assessment_id where q.id=$1 and aa.official limit 1`, [request.params.id])
+    if (locked.rowCount) return response.status(409).json({ message: 'Official attempts exist, so this answer key cannot be changed.' })
+    const result = await db.query('update assessment_questions set correct_option=$1,explanation=$2 where id=$3 returning id', [input.correctOption, input.explanation || null, request.params.id])
+    if (!result.rowCount) return response.status(404).json({ message: 'Question not found.' })
+    response.json({ ok: true })
+  } catch (error) { next(error) }
+})
+
+app.post('/api/teacher/assessments/:id/publish', requireRole('teacher'), async (request, response, next) => {
+  try {
+    const result = await db.query(`select a.id,a.kind,a.session_id,count(q.id)::int item_count,count(q.id) filter(where q.correct_option is null)::int missing_keys
+      from assessments a left join assessment_questions q on q.assessment_id=a.id where a.id=$1 group by a.id`, [request.params.id])
+    const assessment = result.rows[0]
+    if (!assessment) return response.status(404).json({ message: 'Assessment not found.' })
+    const required = assessment.kind === 'session' ? 5 : 16
+    if (assessment.item_count !== required || assessment.missing_keys) return response.status(409).json({ message: `Publishing requires exactly ${required} items and a reviewed answer key for every item.` })
+    await db.query("update assessments set status='published',approved_by=$1,approved_at=now() where id=$2", [response.locals.user.sub, assessment.id])
+    response.json({ ok: true })
+  } catch (error) { next(error) }
+})
+
+app.post('/api/teacher/sessions/:number/publish', requireRole('teacher'), async (request, response, next) => {
+  try {
+    const sessionNumber = Number(request.params.number)
+    const readiness = await db.query(`select s.id,count(lp.id) filter(where lp.mode='A')::int read_parts,
+      bool_or(a.status='published') as assessment_published from learning_sessions s left join lesson_parts lp on lp.session_id=s.id
+      left join assessments a on a.session_id=s.id and a.kind='session' where s.session_number=$1 group by s.id`, [sessionNumber])
+    const session = readiness.rows[0]
+    if (!session) return response.status(404).json({ message: 'Session not found.' })
+    if (!session.read_parts || !session.assessment_published) return response.status(409).json({ message: 'Publish the reviewed session assessment and verify the Read & Explore story first.' })
+    await db.query("update learning_sessions set status='published' where id=$1", [session.id])
+    response.json({ ok: true })
+  } catch (error) { next(error) }
+})
+
+if (production) {
+  const frontendRoot = path.resolve('dist')
+  if (!existsSync(frontendRoot)) throw new Error('Production frontend build is missing. Run npm run build before npm start.')
+  app.use(express.static(frontendRoot, { index: false, maxAge: '1h', setHeaders: (response, filePath) => {
+    if (filePath.endsWith('sw.js') || filePath.endsWith('manifest.webmanifest')) response.setHeader('Cache-Control', 'no-cache')
+    if (filePath.includes(`${path.sep}assets${path.sep}`)) response.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+  }}))
+  app.use((request, response, next) => {
+    if (request.method === 'GET' && request.accepts('html') && !request.path.startsWith('/api/') && !request.path.startsWith('/media/')) return response.sendFile(path.join(frontendRoot, 'index.html'))
+    next()
+  })
+}
+
+app.use((error: unknown, _request: Request, response: Response, _next: NextFunction) => {
+  void _next
+  if (error instanceof z.ZodError) return response.status(400).json({ message: error.issues[0]?.message || 'Check the information you entered.' })
+  console.error(error)
+  response.status(500).json({ message: 'The local server encountered an error.' })
+})
+
+app.listen(port, '0.0.0.0', () => console.log(`Local API ready at http://localhost:${port}`))
