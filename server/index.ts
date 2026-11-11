@@ -11,8 +11,11 @@ import multer from 'multer'
 import { z } from 'zod'
 import { db } from './db.js'
 
-type Role = 'student' | 'teacher'
-type Token = { sub: string; role: Role }
+const roleSchema = z.enum(['student', 'teacher'])
+const sessionTokenSchema = z.object({ sub: z.string().uuid(), role: roleSchema })
+const uuidParamSchema = z.string().uuid()
+type Role = z.infer<typeof roleSchema>
+type Token = z.infer<typeof sessionTokenSchema>
 const app = express()
 const production = process.env.NODE_ENV === 'production'
 const port = Number(process.env.PORT || process.env.API_PORT || 3001)
@@ -44,6 +47,12 @@ app.use('/api', (_request, response, next) => {
   next()
 })
 app.use('/media', express.static(mediaRoot, { fallthrough: false, maxAge: production ? '1d' : 0 }))
+app.param('id', (request, response, next, value) => {
+  const parsed = uuidParamSchema.safeParse(value)
+  if (!parsed.success) return response.status(400).json({ message: 'The requested resource ID is invalid.' })
+  request.params.id = parsed.data
+  next()
+})
 
 const studentRegistration = z.object({
   fullName: z.string().trim().min(2).max(100),
@@ -61,7 +70,7 @@ function setSession(response: Response, user: Token) {
 
 function authenticate(request: Request, response: Response, next: NextFunction) {
   try {
-    response.locals.user = jwt.verify(request.cookies.agham_session || '', secret!) as Token
+    response.locals.user = sessionTokenSchema.parse(jwt.verify(request.cookies.agham_session || '', secret!))
     next()
   } catch { response.status(401).json({ message: 'Please sign in to continue.' }) }
 }
@@ -360,12 +369,13 @@ app.get('/api/teacher/content-readiness', requireRole('teacher'), async (_reques
       count(distinct lp.id) filter(where lp.mode='C')::int as video_parts,
       count(distinct ma.id) filter(where ma.kind='audio' and ma.status='published')::int as audio_assets,
       count(distinct ma.id) filter(where ma.kind='video' and ma.status='published')::int as video_assets,
-      (array_agg(distinct a.id) filter(where a.id is not null))[1] as assessment_id,
+      a.id as assessment_id,
       count(distinct q.id)::int as assessment_items,
       count(distinct q.id) filter(where q.correct_option is null)::int as missing_keys
       from learning_sessions s left join lesson_parts lp on lp.session_id=s.id left join media_assets ma on ma.session_id=s.id
-      left join assessments a on a.session_id=s.id and a.kind='session' left join assessment_questions q on q.assessment_id=a.id
-      group by s.id order by s.session_number`)
+      left join lateral (select candidate.id from assessments candidate where candidate.session_id=s.id and candidate.kind='session' order by candidate.created_at desc limit 1) a on true
+      left join assessment_questions q on q.assessment_id=a.id
+      group by s.id,a.id order by s.session_number`)
     const overall = await db.query(`select a.id,a.kind,a.status,count(q.id)::int item_count,count(q.id) filter(where q.correct_option is null)::int missing_keys from assessments a left join assessment_questions q on q.assessment_id=a.id where a.kind in('pretest','posttest') group by a.id order by a.kind`)
     response.json({ sessions: sessions.rows, overall: overall.rows })
   } catch (error) { next(error) }
@@ -405,11 +415,13 @@ app.get('/api/teacher/sessions/:number/preview', requireRole('teacher'), async (
 
 app.get('/api/teacher/sessions/:number/media', requireRole('teacher'), async (request, response, next) => {
   try {
+    const sessionNumber = Number(request.params.number)
+    if (!Number.isInteger(sessionNumber) || sessionNumber < 1 || sessionNumber > 8) return response.status(400).json({ message: 'Invalid session number.' })
     const result = await db.query(`select s.session_number,s.title,lp.id as part_id,lp.mode,lp.part_number,lp.title as part_title,
       ma.id as asset_id,ma.kind,ma.original_name,ma.mime_type,ma.caption_path,ma.status,ma.uploaded_at
       from learning_sessions s join lesson_parts lp on lp.session_id=s.id and lp.mode in('B','C')
       left join media_assets ma on ma.lesson_part_id=lp.id and ma.kind=case when lp.mode='B' then 'audio'::media_kind else 'video'::media_kind end
-      where s.session_number=$1 order by lp.mode,lp.part_number`, [Number(request.params.number)])
+      where s.session_number=$1 order by lp.mode,lp.part_number`, [sessionNumber])
     if (!result.rowCount) return response.status(404).json({ message: 'Session media outline not found.' })
     response.json({ sessionNumber: result.rows[0].session_number, title: result.rows[0].title, parts: result.rows })
   } catch (error) { next(error) }
@@ -508,6 +520,7 @@ app.post('/api/teacher/assessments/:id/publish', requireRole('teacher'), async (
 app.post('/api/teacher/sessions/:number/publish', requireRole('teacher'), async (request, response, next) => {
   try {
     const sessionNumber = Number(request.params.number)
+    if (!Number.isInteger(sessionNumber) || sessionNumber < 1 || sessionNumber > 8) return response.status(400).json({ message: 'Invalid session number.' })
     const readiness = await db.query(`select s.id,count(lp.id) filter(where lp.mode='A')::int read_parts,
       bool_or(a.status='published') as assessment_published from learning_sessions s left join lesson_parts lp on lp.session_id=s.id
       left join assessments a on a.session_id=s.id and a.kind='session' where s.session_number=$1 group by s.id`, [sessionNumber])
@@ -535,6 +548,7 @@ if (production) {
 app.use((error: unknown, _request: Request, response: Response, _next: NextFunction) => {
   void _next
   if (error instanceof z.ZodError) return response.status(400).json({ message: error.issues[0]?.message || 'Check the information you entered.' })
+  if (typeof error === 'object' && error && 'code' in error && error.code === '22P02') return response.status(400).json({ message: 'The request contains an invalid identifier.' })
   console.error(error)
   response.status(500).json({ message: 'The server encountered an error.' })
 })

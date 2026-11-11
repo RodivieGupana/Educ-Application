@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, CheckCircle2, LoaderCircle, Upload } from 'lucide-react'
 import { DashboardShell } from '../components/DashboardShell'
 import { request } from '../lib/api'
+import { isUuid } from '../lib/identifiers'
 
 interface ManagedQuestion { id:string;position:number;prompt:string;options:string[];correct_option:number|null;explanation:string|null;source_locator:string }
 interface ManagedAssessment { assessment:{id:string;kind:string;title:string;status:string};questions:ManagedQuestion[] }
@@ -10,10 +11,10 @@ interface ImportQuestion { prompt:string;options:string[];correctOption:number;e
 
 export function AssessmentManager(){
   const {id}=useParams();const[data,setData]=useState<ManagedAssessment|null>(null);const[message,setMessage]=useState('');const[busy,setBusy]=useState(false)
-  const load=()=>request<ManagedAssessment>(`/teacher/assessments/${id}`).then(setData).catch(error=>setMessage(error.message))
-  useEffect(()=>{request<ManagedAssessment>(`/teacher/assessments/${id}`).then(setData).catch(error=>setMessage(error.message))},[id])
+  const load=()=>isUuid(id)?request<ManagedAssessment>(`/teacher/assessments/${id}`).then(setData).catch(error=>setMessage(error.message)):Promise.resolve(setMessage('The assessment link is missing a valid ID. Return to the Teacher Dashboard.'))
+  useEffect(()=>{if(!isUuid(id)){setMessage('The assessment link is missing a valid ID. Return to the Teacher Dashboard.');return}request<ManagedAssessment>(`/teacher/assessments/${id}`).then(setData).catch(error=>setMessage(error.message))},[id])
   const setKey=(questionId:string,value:number)=>setData(current=>current?{...current,questions:current.questions.map(question=>question.id===questionId?{...question,correct_option:value}:question)}:current)
-  const saveKeys=async()=>{if(!data)return;setBusy(true);setMessage('');try{for(const question of data.questions){if(question.correct_option!==null)await request(`/teacher/questions/${question.id}/key`,{method:'PATCH',body:JSON.stringify({correctOption:question.correct_option,explanation:question.explanation??undefined})})}setMessage('Reviewed answer keys saved.');await load()}catch(error){setMessage(error instanceof Error?error.message:'Could not save keys.')}finally{setBusy(false)}}
+  const saveKeys=async()=>{if(!data)return;setBusy(true);setMessage('');try{for(const question of data.questions){if(!isUuid(question.id))throw new Error('A question record has an invalid ID. Reload the assessment before saving.');if(question.correct_option!==null)await request(`/teacher/questions/${question.id}/key`,{method:'PATCH',body:JSON.stringify({correctOption:question.correct_option,explanation:question.explanation??undefined})})}setMessage('Reviewed answer keys saved.');await load()}catch(error){setMessage(error instanceof Error?error.message:'Could not save keys.')}finally{setBusy(false)}}
   const importFile=async(file:File)=>{setMessage('');try{const parsed=JSON.parse(await file.text()) as {questions?:ImportQuestion[]}|ImportQuestion[];const questions=Array.isArray(parsed)?parsed:parsed.questions;if(!questions)throw new Error('The JSON file must contain a questions array.');await request(`/teacher/assessments/${id}/questions`,{method:'PUT',body:JSON.stringify({questions})});setMessage(`${questions.length} approved questions imported.`);await load()}catch(error){setMessage(error instanceof Error?error.message:'Invalid question-bank file.')}}
   const publish=async()=>{setBusy(true);setMessage('');try{await request(`/teacher/assessments/${id}/publish`,{method:'POST'});setMessage('Assessment approved and published.');await load()}catch(error){setMessage(error instanceof Error?error.message:'Could not publish assessment.')}finally{setBusy(false)}}
   if(!data)return <DashboardShell label="Assessment manager"><Link to="/teacher" className="mb-5 inline-flex items-center gap-2 font-bold text-leaf"><ArrowLeft/>Dashboard</Link>{message?<div className="rounded-xl bg-red-50 p-4 text-red-800">{message}</div>:<LoaderCircle className="animate-spin text-leaf"/>}</DashboardShell>

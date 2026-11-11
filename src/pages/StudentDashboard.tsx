@@ -5,6 +5,7 @@ import { DashboardShell } from '../components/DashboardShell'
 import { request } from '../lib/api'
 import type { StudentDashboardData } from '../types/study'
 import { InstallAppButton } from '../components/InstallAppButton'
+import { isUuid } from '../lib/identifiers'
 
 const modeNames = { A: 'Read & Explore', B: 'Listen & Learn', C: 'Watch & Learn' }
 const modeIcons = { A: BookOpen, B: Headphones, C: Video }
@@ -17,7 +18,7 @@ export function StudentDashboard() {
   if (!data) return <DashboardShell label="Student"><div className="animate-pulse rounded-3xl bg-white p-10 text-slate-500">Loading your SCISENSE journey…</div></DashboardShell>
   const { profile } = data
   const ModeIcon = profile.learning_mode ? modeIcons[profile.learning_mode] : Clock3
-  const preReady = data.pretest?.status === 'published' && data.pretest.item_count === 16 && data.pretest.missing_keys === 0
+  const preReady = isUuid(data.pretest?.id) && data.pretest?.status === 'published' && data.pretest.item_count === 16 && data.pretest.missing_keys === 0
   return <DashboardShell label={`${profile.research_id ?? 'Student'} · ${profile.section}`}>
     <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-teal-700 to-teal-950 p-7 text-white shadow-card sm:p-10"><div className="relative z-10 max-w-2xl"><p className="font-semibold text-teal-100">Welcome, {profile.full_name.split(' ')[0]}</p><h1 className="mt-2 text-4xl sm:text-5xl">Your SCISENSE journey</h1><p className="mt-4 text-teal-50">One pre-test, eight ordered learning sessions, then one post-test.</p><div className="mt-5"><InstallAppButton/></div></div><div className="absolute -bottom-20 -right-12 h-72 w-72 rounded-full bg-amber-300/20" /></section>
     {!profile.learning_mode && <section className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-5"><h2 className="font-sans text-lg font-bold text-amber-950">Learning mode assignment pending</h2><p className="mt-1 text-sm text-amber-800">Your teacher must assign Mode A, B, or C before you can begin. Students cannot change their own mode.</p></section>}
@@ -25,7 +26,7 @@ export function StudentDashboard() {
     <section className="mt-8"><div className="flex items-center justify-between gap-3"><h2 className="text-2xl">Required learning path</h2><Link to="/progress" className="rounded-lg bg-teal-50 px-4 py-2 text-sm font-bold text-leaf">View results</Link></div><div className="mt-4 space-y-3">
       <PathCard title="Overall Pre-Test" subtitle={!preReady ? 'Waiting for teacher-approved 16-item pre-test' : data.pretest?.completed ? 'Official attempt completed' : 'Required before Session 1'} unlocked={Boolean(profile.learning_mode && preReady)} completed={Boolean(data.pretest?.completed)} href={preReady ? `/assessment/${data.pretest?.id}` : undefined} />
       {data.sessions.map(session => <PathCard key={session.id} title={`Session ${session.session_number}: ${session.title}`} subtitle={session.status !== 'published' ? 'Teacher review and publication pending' : session.progress_status === 'completed' ? `Completed · ${session.score ?? 0}/${session.total_items ?? 5}` : session.objective} unlocked={Boolean(profile.learning_mode && session.unlocked && session.status === 'published')} completed={session.progress_status === 'completed'} href={`/session/${session.session_number}`} />)}
-      <PathCard title="Overall Post-Test" subtitle={data.posttest?.status !== 'published' ? 'Teacher review and publication pending' : data.posttest?.completed ? 'Official attempt completed' : 'Unlocks after Session 8'} unlocked={data.completedSessions === 8 && data.posttest?.status === 'published'} completed={Boolean(data.posttest?.completed)} href={data.posttest ? `/assessment/${data.posttest.id}` : undefined} />
+      <PathCard title="Overall Post-Test" subtitle={data.posttest?.status !== 'published' ? 'Teacher review and publication pending' : data.posttest?.completed ? 'Official attempt completed' : 'Unlocks after Session 8'} unlocked={data.completedSessions === 8 && data.posttest?.status === 'published' && isUuid(data.posttest?.id)} completed={Boolean(data.posttest?.completed)} href={isUuid(data.posttest?.id) ? `/assessment/${data.posttest.id}` : undefined} />
     </div></section>
   </DashboardShell>
 }

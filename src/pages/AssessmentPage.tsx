@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, CheckCircle2, LoaderCircle } from 'lucide-react'
 import { DashboardShell } from '../components/DashboardShell'
 import { request } from '../lib/api'
+import { isUuid } from '../lib/identifiers'
 
 interface Question { id: string; position: number; prompt: string; options: string[] }
 interface AssessmentData { assessment: { id: string; kind: 'pretest'|'session'|'posttest'; title: string; sessionNumber: number|null }; questions: Question[] }
@@ -17,8 +18,8 @@ export function AssessmentPage() {
   const [reviewing,setReviewing]=useState(false)
   const [result,setResult]=useState<{score:number;total:number;percentage:number}|null>(null)
   const [busy,setBusy]=useState(false)
-  useEffect(()=>{request<AssessmentData>(`/student/assessments/${id}`).then(setData).catch(error=>setError(error.message))},[id])
-  const submit=async()=>{if(!data)return;setBusy(true);setError('');try{const response=await request<{score:number;total:number;percentage:number}>(`/student/assessments/${id}/submit`,{method:'POST',body:JSON.stringify({answers:data.questions.map(question=>({questionId:question.id,selectedOption:answers[question.id]}))})});setResult(response)}catch(error){setError(error instanceof Error?error.message:'Could not submit assessment.')}finally{setBusy(false)}}
+  useEffect(()=>{if(!isUuid(id)){setError('The assessment link is missing a valid ID.');return}request<AssessmentData>(`/student/assessments/${id}`).then(setData).catch(error=>setError(error.message))},[id])
+  const submit=async()=>{if(!data||!isUuid(id))return;setBusy(true);setError('');try{const response=await request<{score:number;total:number;percentage:number}>(`/student/assessments/${id}/submit`,{method:'POST',body:JSON.stringify({answers:data.questions.map(question=>({questionId:question.id,selectedOption:answers[question.id]}))})});setResult(response)}catch(error){setError(error instanceof Error?error.message:'Could not submit assessment.')}finally{setBusy(false)}}
   if(error&&!data)return <DashboardShell label="Assessment"><button onClick={()=>navigate(-1)} className="mb-5 inline-flex items-center gap-2 font-bold text-leaf"><ArrowLeft/>Go back</button><div className="rounded-2xl bg-amber-50 p-5 text-amber-900">{error}</div></DashboardShell>
   if(!data)return <DashboardShell label="Assessment"><div className="grid min-h-64 place-items-center"><LoaderCircle className="animate-spin text-leaf"/></div></DashboardShell>
   if(result)return <DashboardShell label="Assessment complete"><div className="mx-auto max-w-xl rounded-3xl bg-white p-8 text-center shadow-card"><CheckCircle2 className="mx-auto text-emerald-600" size={58}/><h1 className="mt-4 text-4xl">Submitted successfully</h1><p className="mt-3 text-slate-500">Your official first attempt has been saved.</p><p className="mt-6 text-5xl font-bold text-leaf">{result.score}/{result.total}</p><p className="mt-1 text-sm text-slate-500">{Math.round(result.percentage)}%</p>{data.assessment.kind==='pretest'&&<p className="mt-5 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Correct answers are not shown after the overall pre-test.</p>}<Link to="/student" className="primary mt-7">Return to dashboard</Link></div></DashboardShell>

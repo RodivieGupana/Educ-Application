@@ -19,6 +19,7 @@
     "pwa:assets": "pwa-assets-generator",
     "test:pwa": "node scripts/audit-pwa.mjs",
     "test:production": "node scripts/smoke-production.mjs",
+    "test:uuid-regression": "node scripts/test-uuid-regression.mjs",
     "build": "tsc -b && vite build && tsc -p tsconfig.server.json",
     "start": "node server-dist/index.js",
     "lint": "eslint .",
