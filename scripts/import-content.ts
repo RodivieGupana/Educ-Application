@@ -7,7 +7,13 @@ import pg from 'pg'
 type ParsedQuestion = { prompt: string; options: string[]; correct: number | null; locator: string }
 const { Pool } = pg
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is missing.')
-const db = new Pool({ connectionString: process.env.DATABASE_URL })
+const useSsl = process.env.DATABASE_SSL === 'true'
+const db = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: useSsl ? { rejectUnauthorized: process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== 'false' } : undefined
+})
+const sourceVersion = '2026-10-25-import-1'
+const dryRun = process.argv.includes('--dry-run')
 
 function decodeXml(value: string) {
   return value.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&apos;/g, "'")
@@ -99,18 +105,97 @@ function parseVocabulary(lines: string[], session: number) {
   return terms
 }
 
+async function lockSourceVersion(client: pg.PoolClient, sourceFile: string, checksum: string) {
+  const result = await client.query<{ id: string; checksum: string | null }>(
+    'select id,checksum from content_versions where source_file=$1 and source_version=$2 for update',
+    [sourceFile, sourceVersion]
+  )
+  const source = result.rows[0]
+  if (!source) throw new Error(`Missing content version for ${sourceFile}. Run npm run db:migrate first.`)
+  if (source.checksum && source.checksum !== checksum) {
+    throw new Error(`${sourceFile} no longer matches the checksum registered for ${sourceVersion}. Create a reviewed content version instead of overwriting an existing source version.`)
+  }
+  if (!source.checksum) await client.query('update content_versions set checksum=$1 where id=$2', [checksum, source.id])
+  return source.id
+}
+
+async function upsertDraftQuestions(client: pg.PoolClient, assessmentId: string, questions: ParsedQuestion[]) {
+  const assessment = await client.query<{ status: string; has_attempts: boolean }>(`select a.status,
+    exists(select 1 from assessment_attempts aa where aa.assessment_id=a.id and aa.official) as has_attempts
+    from assessments a where a.id=$1 for update`, [assessmentId])
+  const state = assessment.rows[0]
+  if (!state) throw new Error(`Assessment ${assessmentId} was not found.`)
+  if (state.status !== 'draft' || state.has_attempts) return { imported: 0, skipped: true }
+
+  let imported = 0
+  for (let index = 0; index < questions.length; index++) {
+    const question = questions[index]
+    const result = await client.query(`insert into assessment_questions(assessment_id,position,prompt,options,correct_option,source_locator)
+      values($1,$2,$3,$4,$5,$6)
+      on conflict(assessment_id,position) do update set
+        prompt=excluded.prompt,
+        options=excluded.options,
+        correct_option=coalesce(assessment_questions.correct_option,excluded.correct_option),
+        source_locator=excluded.source_locator
+      where assessment_questions.source_locator like 'chunking.docx,%'
+      returning id`, [assessmentId, index + 1, question.prompt, JSON.stringify(question.options), question.correct, question.locator])
+    imported += result.rowCount ?? 0
+  }
+  return { imported, skipped: false }
+}
+
 async function main() {
   const story = readDocx('references/storyscript.docx')
   const chunking = readDocx('references/chunking.docx')
+  const storyBlocks = sessionBlocks(story.lines, true)
+  const chunks = sessionBlocks(chunking.lines)
+  const sessionQuestions = new Map<number, ParsedQuestion[]>()
+  for (const block of chunks) {
+    const assessmentStart = block.lines.findIndex(line => /^Apply and Asses/.test(line))
+    const assessmentEnd = block.lines.findIndex((line, index) => index > assessmentStart && /^(?:Session )?Assessment [Rr]ules$/.test(line))
+    sessionQuestions.set(block.session, assessmentStart < 0 ? [] : parseQuestions(block.lines.slice(assessmentStart, assessmentEnd < 0 ? block.lines.length : assessmentEnd), `chunking.docx, Session ${block.session} Assessment`))
+  }
+  const postStart = chunking.lines.findIndex(line => line === 'Post-Test Questions')
+  const postEnd = chunking.lines.findIndex((line, index) => index > postStart && line === 'Post-Test App Rules')
+  const postQuestions = parseQuestions(chunking.lines.slice(postStart, postEnd), 'chunking.docx, Overall Post-Test')
+  const storyPartCount = storyBlocks.reduce((total, block) => total + block.lines.filter(line => /^Part \d+:/.test(line)).length, 0)
+  const storyCheckCount = storyBlocks.reduce((total, block) => {
+    const start = block.lines.findIndex(line => /^(?:Final )?Story Check Questions$/.test(line))
+    return total + (start < 0 ? 0 : block.lines.slice(start + 1).filter(line => line.endsWith('?')).length)
+  }, 0)
+  const vocabularyCount = chunks.reduce((total, block) => total + parseVocabulary(block.lines, block.session).length, 0)
+  const audioOutlineCount = chunks.reduce((total, block) => total + parseModeParts(block.lines, 'B').length, 0)
+  const videoOutlineCount = chunks.reduce((total, block) => total + parseModeParts(block.lines, 'C').length, 0)
+
+  if (storyBlocks.length !== 8 || chunks.length !== 8) throw new Error('The official source files must contain exactly eight sessions.')
+  for (let session = 1; session <= 8; session++) {
+    if (!storyBlocks.some(block => block.session === session) || !chunks.some(block => block.session === session)) throw new Error(`Session ${session} is missing from an official source file.`)
+    if (sessionQuestions.get(session)?.length !== 5) throw new Error(`Session ${session} must contain exactly five source assessment questions.`)
+  }
+  if (storyPartCount !== 35 || storyCheckCount !== 27 || vocabularyCount !== 42 || audioOutlineCount !== 36 || videoOutlineCount !== 37 || postQuestions.length !== 16) {
+    throw new Error(`Source validation failed. Parsed ${storyPartCount} story parts, ${storyCheckCount} story checks, ${vocabularyCount} vocabulary terms, ${audioOutlineCount} audio outlines, ${videoOutlineCount} video outlines, and ${postQuestions.length} post-test questions.`)
+  }
+
+  const sourceSummary = { sessions: 8, storyParts: storyPartCount, storyChecks: storyCheckCount, vocabularyTerms: vocabularyCount, audioOutlines: audioOutlineCount, videoOutlines: videoOutlineCount, sessionQuestions: 40, postTestQuestions: postQuestions.length }
+  if (dryRun) {
+    console.log('Source validation passed. No database changes were made.', sourceSummary)
+    await db.end()
+    return
+  }
+
   const client = await db.connect()
   try {
     await client.query('begin')
-    await client.query("update content_versions set checksum=$1 where source_file='references/storyscript.docx' and source_version='2026-10-25-import-1'", [story.checksum])
-    await client.query("update content_versions set checksum=$1 where source_file='references/chunking.docx' and source_version='2026-10-25-import-1'", [chunking.checksum])
-    const sessions = await client.query<{ id: string; session_number: number }>('select id, session_number from learning_sessions order by session_number')
+    await client.query("select pg_advisory_xact_lock(hashtext('scisense-content-import'))")
+    await lockSourceVersion(client, 'references/storyscript.docx', story.checksum)
+    const versionId = await lockSourceVersion(client, 'references/chunking.docx', chunking.checksum)
+    const sessions = await client.query<{ id: string; session_number: number }>('select id,session_number from learning_sessions order by session_number for update')
+    if (sessions.rows.length !== 8) throw new Error('Database must contain all eight session shells. Run npm run db:migrate first.')
     const ids = new Map(sessions.rows.map(row => [row.session_number, row.id]))
+    for (let session = 1; session <= 8; session++) if (!ids.has(session)) throw new Error(`Database session ${session} is missing.`)
+    await client.query('update learning_sessions set content_version_id=coalesce(content_version_id,$1) where session_number between 1 and 8', [versionId])
 
-    for (const block of sessionBlocks(story.lines, true)) {
+    for (const block of storyBlocks) {
       const sessionId = ids.get(block.session)!
       const partStarts = block.lines.map((line, index) => ({ line, index })).filter(item => /^Part \d+:/.test(item.line))
       const checkStart = block.lines.findIndex(line => /^(?:Final )?Story Check Questions$/.test(line))
@@ -131,7 +216,7 @@ async function main() {
       }
     }
 
-    const chunks = sessionBlocks(chunking.lines)
+    const skippedAssessments: number[] = []
     for (const block of chunks) {
       const sessionId = ids.get(block.session)!
       for (const mode of ['B', 'C'] as const) {
@@ -143,42 +228,34 @@ async function main() {
         on conflict(session_id,lower(term)) do update set simple_meaning=excluded.simple_meaning,example=excluded.example,bisaya=excluded.bisaya,tagalog=excluded.tagalog,source_locator=excluded.source_locator`,
         [sessionId, term.term, term.meaning, term.example, term.bisaya, term.tagalog, term.locator])
 
-      const assessmentStart = block.lines.findIndex(line => /^Apply and Asses/.test(line))
-      const assessmentEnd = block.lines.findIndex((line, index) => index > assessmentStart && /^(?:Session )?Assessment [Rr]ules$/.test(line))
-      const questions = assessmentStart < 0 ? [] : parseQuestions(block.lines.slice(assessmentStart, assessmentEnd < 0 ? block.lines.length : assessmentEnd), `chunking.docx, Session ${block.session} Assessment`)
-      const sourceVersion = await client.query<{ id: string }>("select id from content_versions where source_file='references/chunking.docx' and source_version='2026-10-25-import-1'")
-      const versionId = sourceVersion.rows[0].id
       const assessment = await client.query<{ id: string }>(`insert into assessments(kind,session_id,title,status,content_version_id) values('session',$1,$2,'draft',$3)
         on conflict(kind,session_id,content_version_id) do update set title=excluded.title returning id`, [sessionId, `Session ${block.session} Assessment`, versionId])
-      await client.query('delete from assessment_questions where assessment_id=$1', [assessment.rows[0].id])
-      for (let i = 0; i < questions.length; i++) {
-        const question = questions[i]
-        await client.query(`insert into assessment_questions(assessment_id,position,prompt,options,correct_option,source_locator) values($1,$2,$3,$4,$5,$6)
-          on conflict(assessment_id,position) do update set prompt=excluded.prompt,options=excluded.options,correct_option=excluded.correct_option,source_locator=excluded.source_locator`,
-          [assessment.rows[0].id, i + 1, question.prompt, JSON.stringify(question.options), question.correct, question.locator])
-      }
+      const questionImport = await upsertDraftQuestions(client, assessment.rows[0].id, sessionQuestions.get(block.session)!)
+      if (questionImport.skipped) skippedAssessments.push(block.session)
     }
 
-    const version = await client.query<{ id: string }>("select id from content_versions where source_file='references/chunking.docx' and source_version='2026-10-25-import-1'")
     await client.query(`insert into assessments(kind,title,status,content_version_id)
       select 'pretest','Overall Pre-Test','draft',$1 where not exists
-      (select 1 from assessments where kind='pretest' and session_id is null and content_version_id=$1)`, [version.rows[0].id])
-    const postStart = chunking.lines.findIndex(line => line === 'Post-Test Questions')
-    const postEnd = chunking.lines.findIndex((line, index) => index > postStart && line === 'Post-Test App Rules')
-    const postQuestions = parseQuestions(chunking.lines.slice(postStart, postEnd), 'chunking.docx, Overall Post-Test')
+      (select 1 from assessments where kind='pretest' and session_id is null and content_version_id=$1)`, [versionId])
     await client.query(`insert into assessments(kind,title,status,content_version_id)
       select 'posttest','Overall Post-Test','draft',$1 where not exists
-      (select 1 from assessments where kind='posttest' and session_id is null and content_version_id=$1)`, [version.rows[0].id])
-    const post = await client.query<{ id: string }>(`select id from assessments where kind='posttest' and session_id is null and content_version_id=$1 order by created_at limit 1`, [version.rows[0].id])
-    await client.query('delete from assessment_questions where assessment_id=$1', [post.rows[0].id])
-    for (let i = 0; i < postQuestions.length; i++) {
-      const question = postQuestions[i]
-      await client.query(`insert into assessment_questions(assessment_id,position,prompt,options,correct_option,source_locator) values($1,$2,$3,$4,$5,$6)
-        on conflict(assessment_id,position) do update set prompt=excluded.prompt,options=excluded.options,correct_option=excluded.correct_option,source_locator=excluded.source_locator`,
-        [post.rows[0].id, i + 1, question.prompt, JSON.stringify(question.options), question.correct, question.locator])
-    }
+      (select 1 from assessments where kind='posttest' and session_id is null and content_version_id=$1)`, [versionId])
+    const post = await client.query<{ id: string }>(`select id from assessments where kind='posttest' and session_id is null and content_version_id=$1 order by created_at limit 1`, [versionId])
+    const postImport = await upsertDraftQuestions(client, post.rows[0].id, postQuestions)
+
+    const verification = await client.query<{ session_number: number; read_parts: number; assessment_items: number }>(`select s.session_number,
+      count(distinct lp.id) filter(where lp.mode='A')::int read_parts,
+      count(distinct q.id)::int assessment_items
+      from learning_sessions s
+      left join lesson_parts lp on lp.session_id=s.id
+      left join assessments a on a.session_id=s.id and a.kind='session' and a.content_version_id=$1
+      left join assessment_questions q on q.assessment_id=a.id
+      group by s.id order by s.session_number`, [versionId])
+    const invalid = verification.rows.filter(row => row.read_parts < 1 || row.assessment_items !== 5)
+    if (invalid.length) throw new Error(`Post-import verification failed for session(s): ${invalid.map(row => row.session_number).join(', ')}.`)
+
     await client.query('commit')
-    console.log(`Imported 8 sessions, ${postQuestions.length} post-test questions, sourced stories, checks, vocabulary, and media outlines.`)
+    console.log('Safe content import completed.', { ...sourceSummary, skippedSessionAssessments: skippedAssessments, postTestSkipped: postImport.skipped })
   } catch (error) { await client.query('rollback'); throw error }
   finally { client.release(); await db.end() }
 }

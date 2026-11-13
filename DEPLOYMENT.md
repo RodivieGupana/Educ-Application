@@ -67,16 +67,21 @@ Every deploy runs only the idempotent schema migrations:
 npm run render:release
 ```
 
-This preserves existing users, attempts, progress, approvals, and assessment records. Research-document import is intentionally excluded from automatic deploys because importing again can replace draft source content and should never be treated as a schema migration.
+This preserves existing users, attempts, progress, approvals, and assessment records. Research-document import remains a deliberate Render Shell operation rather than a schema migration.
 
-For a completely new, empty database, open the paid service's Render Shell after the first deploy and run this once:
+The migrations create the eight session shells but do not parse binary DOCX content. Before importing into a database that already has users, open the Render PostgreSQL **Recovery** page, choose **Create export**, wait for it to finish, and download the backup. Paid Render PostgreSQL also provides point-in-time recovery.
+
+After deploying this repository, open the paid Web Service's Render Shell and run exactly:
 
 ```text
+npm run content:check
 npm run content:import
 npm run content:audit
 ```
 
-Then use the Teacher Dashboard to review answer keys, upload missing authorized media, and publish assessments/sessions. Do not run `content:import` on an active research database unless you have first made a database backup and intentionally want to refresh source content.
+`content:check` makes no database changes. The import runs in one transaction with an advisory lock, verifies both official source checksums, upserts by existing unique keys, preserves UUIDs, and never deletes questions. It skips assessment-question changes for published/approved instruments or instruments with official attempts. Teacher-imported question rows and teacher-reviewed answer keys are preserved. Running the same import again does not create duplicates.
+
+Newly created source assessments remain `draft`; the import does not approve or publish them. The supplied documents do not contain the official overall Pre-Test or explicit answer keys for Session assessments 1-4, so those gaps remain for EDUC/BSEd validation. After the audit passes, reload the Teacher Dashboard and use Assessment Manager for review. Keep the backup until the online dashboard is verified.
 
 ## Preserve an existing local PostgreSQL database
 

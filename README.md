@@ -22,8 +22,9 @@ Completion unlocks the next session; a passing score is not required. Official f
 
 - `references/chunking.docx` is authoritative for sequence, objectives, learning-mode outlines, session assessments, and the post-test.
 - `references/storyscript.docx` is authoritative for the complete Mika and Alex Mode A stories and story checks.
-- `npm run content:import` reads both DOCX files, saves source locators and SHA-256 checksums, and idempotently imports their content.
-- `npm run content:audit` reports imported record counts.
+- `npm run content:check` validates both DOCX files and expected source counts without changing PostgreSQL.
+- `npm run content:import` reads both DOCX files, locks their SHA-256 content version, and safely upserts sourced records without deleting accounts, progress, attempts, teacher-authored questions, or existing question IDs.
+- `npm run content:audit` verifies every session has Read & Explore content and exactly five assessment questions.
 
 The audit currently contains 8 sessions, 35 story parts, 27 story checks, 42 sourced vocabulary terms, 40 session questions, and 16 post-test questions.
 
@@ -70,7 +71,9 @@ For later schema updates:
 
 ```powershell
 npm run db:migrate
+npm run content:check
 npm run content:import
+npm run content:audit
 ```
 
 Start the API and web app:
