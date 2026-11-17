@@ -19,6 +19,8 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'Could not apply the database migration.' }
   psql -w -v ON_ERROR_STOP=1 -U postgres -d agham_angat -f database/002_scisense.sql
   if ($LASTEXITCODE -ne 0) { throw 'Could not apply the SCISENSE database migration.' }
+  psql -w -v ON_ERROR_STOP=1 -U postgres -d agham_angat -f database/003_assessment_versions.sql
+  if ($LASTEXITCODE -ne 0) { throw 'Could not apply the assessment-version migration.' }
 
   $encodedPassword = [Uri]::EscapeDataString($plainPassword)
   $randomBytes = New-Object byte[] 48

@@ -36,6 +36,11 @@ interface Overall {
   status: string
   item_count: number
   missing_keys: number
+  active_for_students: boolean
+  source_version: string | null
+  source_name: string | null
+  official_attempts: number
+  created_at: string
 }
 
 export function TeacherDashboard() {
@@ -127,9 +132,9 @@ export function TeacherDashboard() {
       <h2 className="text-2xl">Overall instruments</h2>
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         {overall.map(item => <article key={item.id} className="rounded-2xl bg-white p-5 shadow-card">
-          <div className="flex items-center justify-between"><h3 className="font-sans text-lg font-bold">{item.kind === 'pretest' ? 'Overall Pre-Test' : 'Overall Post-Test'}</h3><Status status={item.status}/></div>
-          <p className="mt-3 text-sm text-slate-500">{item.item_count}/16 items · {item.missing_keys} missing keys</p>
-          {item.kind === 'pretest' && item.item_count === 0 && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">No pre-test was supplied in the reference documents. Import the approved 16-item bank before publishing.</p>}
+          <div className="flex items-start justify-between gap-3"><div><h3 className="font-sans text-lg font-bold">{item.kind === 'pretest' ? 'Overall Pre-Test' : 'Overall Post-Test'}</h3><p className="mt-1 text-xs text-slate-400">{item.source_version ?? 'Legacy version'}</p></div><Status status={item.status}/></div>
+          <p className="mt-3 text-sm text-slate-500">{item.item_count}/30 items · {item.missing_keys} missing keys</p>
+          <div className="mt-3 flex flex-wrap gap-2 text-xs font-bold"><span className={`rounded-full px-2.5 py-1 ${item.active_for_students ? 'bg-emerald-100 text-emerald-700' : item.status === 'draft' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600'}`}>{item.active_for_students ? 'Active for students' : item.status === 'draft' ? 'Draft version' : 'Historical version'}</span><span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-600">{item.official_attempts} official attempts</span></div>
           {isUuid(item.id)
             ? <Link to={`/teacher/assessment/${item.id}`} className="mt-4 inline-flex rounded-lg bg-teal-50 px-4 py-2 text-sm font-bold text-leaf">Manage instrument</Link>
             : <p className="mt-4 text-sm font-semibold text-amber-800">Instrument record is unavailable.</p>}

@@ -1,60 +1,46 @@
 # SCISENSE / EDUC
 
-SCISENSE is a mobile-friendly Grade 10 Science learning application for the eight-session homeostasis and feedback-mechanisms intervention described in the supplied research documents. It uses React, Vite, TypeScript, Tailwind CSS, Express, and local PostgreSQL.
+SCISENSE is a mobile-friendly Grade 10 Science learning application for the eight-session homeostasis and feedback-mechanisms intervention. It uses React, Vite, TypeScript, Tailwind CSS, Express, and PostgreSQL.
 
-## Implemented learning flow
+## Learning flow
 
 ```text
 Register / Login
-→ Teacher assigns one fixed learning mode
-→ One overall 16-item Pre-Test
-→ Sessions 1–8 in order
-   → assigned learning material
-   → required story checks for Mode A
-   → standardized five-item session assessment
-→ One overall 16-item Post-Test
-→ Results and progress
+-> Teacher assigns one fixed learning mode
+-> One overall 30-item Pre-Test
+-> Sessions 1-8 in order
+   -> assigned learning material
+   -> required story checks for Mode A
+   -> standardized five-item session assessment
+-> One overall 30-item Post-Test
+-> Results and progress
 ```
 
 Completion unlocks the next session; a passing score is not required. Official first attempts are stored separately and cannot be overwritten. Students cannot assign or change their own role or learning mode.
 
 ## Source traceability
 
-- `references/chunking.docx` is authoritative for sequence, objectives, learning-mode outlines, session assessments, and the post-test.
+- `references/chunking.docx` is authoritative for the sequence, objectives, learning-mode outlines, and five-item session assessments.
 - `references/storyscript.docx` is authoritative for the complete Mika and Alex Mode A stories and story checks.
-- `npm run content:check` validates both DOCX files and expected source counts without changing PostgreSQL.
-- `npm run content:import` reads both DOCX files, locks their SHA-256 content version, and safely upserts sourced records without deleting accounts, progress, attempts, teacher-authored questions, or existing question IDs.
+- `server/import-data/SCISENSE_30_Pretest_30_Posttest_Import_Package/scisense_pretest_posttest_60_questions.json` is the server-only official source for the versioned 30-item Overall Pre-Test and 30-item Overall Post-Test.
+- `npm run content:check` validates the session DOCX sources without changing PostgreSQL.
+- `npm run content:import` safely imports session content only.
 - `npm run content:audit` verifies every session has Read & Explore content and exactly five assessment questions.
+- `npm run assessments:validate` validates all 60 official overall questions, four-choice arrays, source mappings, and answer keys without database writes.
+- `npm run assessments:import` creates new Draft overall-instrument versions without replacing historical versions or attempts.
+- `npm run assessments:audit` compares imported database records with every official JSON value.
 
-The audit currently contains 8 sessions, 35 story parts, 27 story checks, 42 sourced vocabulary terms, 40 session questions, and 16 post-test questions.
+The session-content audit expects 8 sessions, 35 story parts, 27 story checks, 42 sourced vocabulary terms, and 40 session questions.
 
-## Required research inputs still missing
+> Research-design caution: source Questions 1-30 cover competencies 1-4, while Questions 31-60 cover competencies 5-8. EDUC/BSEd should approve this partition before treating the percentage-point difference as a directly comparable pre/post gain.
 
-The supplied files do not contain:
+## Required research assets still missing
 
-- The official 16-item overall Pre-Test
-- Explicit answer-key lines for Session assessments 1–4
+- Explicit answer-key lines for Session assessments 1-4
 - Prerecorded Mode B audio files
 - Completed Mode C narrated videos and caption files
 
-The teacher dashboard reports these gaps. It provides a JSON assessment-import workflow, answer-key review, and per-session media upload and publication. The app does not invent or silently infer these materials.
-
-Assessment import JSON format:
-
-```json
-{
-  "questions": [
-    {
-      "prompt": "Teacher-approved question",
-      "options": ["Option A", "Option B", "Option C", "Option D"],
-      "correctOption": 0,
-      "explanation": "Optional post-submission explanation"
-    }
-  ]
-}
-```
-
-`correctOption` is zero-based: `0` = A, `1` = B, `2` = C, `3` = D.
+The Teacher Dashboard reports these gaps. It provides answer-key review, versioned overall-instrument approval, and per-session media upload and publication. The app does not invent or silently infer missing materials.
 
 ## Local setup
 
@@ -65,16 +51,21 @@ npm install
 npm run db:setup
 ```
 
-Enter the local PostgreSQL `postgres` password in the hidden prompt. Setup creates the `agham_angat` database if needed, applies both migrations, generates `.env`, and imports the research documents.
+Enter the local PostgreSQL `postgres` password in the hidden prompt. Setup creates the `agham_angat` database if needed, applies all migrations, generates `.env`, and imports the session research documents. It does not import or publish the official overall instruments automatically.
 
-For later schema updates:
+For later schema and content updates:
 
 ```powershell
 npm run db:migrate
 npm run content:check
 npm run content:import
 npm run content:audit
+npm run assessments:validate
+npm run assessments:import
+npm run assessments:audit
 ```
+
+Always run `assessments:validate` first. The import remains Draft until an authorized teacher reviews and publishes each instrument from the Teacher Dashboard.
 
 Start the API and web app:
 
@@ -86,7 +77,7 @@ Open `http://localhost:5173` in Chrome or Brave. Phones on the same school Wi-Fi
 
 ## Teacher authorization
 
-Public registration creates students only. After the teacher registers, authorize that exact account through PostgreSQL:
+Public registration creates students only. Authorize a teacher through trusted PostgreSQL administration:
 
 ```sql
 update users
@@ -95,13 +86,13 @@ set role = 'teacher', teacher_authorized = true,
 where email = 'teacher@example.com';
 ```
 
-The teacher dashboard supports fixed mode assignment with an audit trail, assessment review/publication, local audio/video upload, session publication, student progress, and de-identified CSV export.
+The Teacher Dashboard supports fixed mode assignment with an audit trail, source-question review, answer-key verification, controlled publication, local audio/video upload, session publication, student progress, and de-identified CSV export.
 
 ## PWA and connectivity
 
-The production build uses `vite-plugin-pwa` and Workbox. It includes a generated manifest, standalone display mode, 192×192 and 512×512 PNG icons, a 512×512 maskable icon, service worker, install prompt support, manual Android instructions, and an offline fallback page. `/api/*` and `/media/*` are explicitly `NetworkOnly`, so authentication and private research data are never placed in service-worker runtime caches.
+The production build includes a standalone PWA manifest, application icons, service worker, install guidance, and an offline fallback page. `/api/*` and `/media/*` are `NetworkOnly`, so authentication and private research data are not placed in service-worker runtime caches.
 
-PWA installation outside `localhost` requires HTTPS. The Render-ready production configuration, exact commands, environment variables, safe migration workflow, and Android installation steps are in [`DEPLOYMENT.md`](DEPLOYMENT.md). The root [`render.yaml`](render.yaml) provisions one Node Web Service, managed PostgreSQL, and persistent media storage in Singapore.
+PWA installation outside `localhost` requires HTTPS. Render production configuration, environment variables, migration workflow, and Android installation instructions are in [`DEPLOYMENT.md`](DEPLOYMENT.md).
 
 ## Environment
 
@@ -115,7 +106,7 @@ ALLOWED_ORIGINS=http://localhost:5173
 NODE_ENV=development
 ```
 
-For production, set `NODE_ENV=production`; authentication cookies then use the `Secure` flag. Rotate the PostgreSQL password and JWT secret if an environment file or credential has been shared.
+For production, set `NODE_ENV=production`; authentication cookies then use the `Secure` flag. Keep PostgreSQL credentials and JWT secrets out of source control.
 
 ## Validation
 
@@ -124,6 +115,8 @@ npm run lint
 npm run build
 npm run test:pwa
 npm run content:audit
+npm run assessments:validate
+npm run assessments:audit
 ```
 
 The API health endpoint is `GET /api/health`.

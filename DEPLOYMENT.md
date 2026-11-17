@@ -81,7 +81,24 @@ npm run content:audit
 
 `content:check` makes no database changes. The import runs in one transaction with an advisory lock, verifies both official source checksums, upserts by existing unique keys, preserves UUIDs, and never deletes questions. It skips assessment-question changes for published/approved instruments or instruments with official attempts. Teacher-imported question rows and teacher-reviewed answer keys are preserved. Running the same import again does not create duplicates.
 
-Newly created source assessments remain `draft`; the import does not approve or publish them. The supplied documents do not contain the official overall Pre-Test or explicit answer keys for Session assessments 1-4, so those gaps remain for EDUC/BSEd validation. After the audit passes, reload the Teacher Dashboard and use Assessment Manager for review. Keep the backup until the online dashboard is verified.
+Newly created session assessments remain `draft`; the import does not approve or publish them. Explicit answer keys for Session assessments 1-4 still require EDUC/BSEd validation. After the audit passes, reload the Teacher Dashboard and use Assessment Manager for review. Keep the backup until the online dashboard is verified.
+
+## Import the versioned 30-item overall instruments
+
+Create and retain a Render PostgreSQL backup first. Then use the Web Service's Render Shell and run these commands in order:
+
+```text
+npm run db:migrate
+npm run assessments:validate
+npm run assessments:import
+npm run assessments:audit
+```
+
+`assessments:validate` is read-only. The import verifies the official source and JSON SHA-256 values, all 60 unique source numbers, four choices per question, answer-letter/index agreement, and exact 30+30 mappings. It creates a new content version and two Draft assessments in one locked transaction. It never deletes or rewrites historical versions, attempts, answers, scores, sessions, or student records. Repeating it is a verified no-op.
+
+After the audit passes, open **Teacher Dashboard > Overall instruments**. Review the app/source question numbers and verified answer keys, then publish the Pre-Test and Post-Test separately. Publication is the only action that makes a new version active for students; the importer never publishes or activates an instrument.
+
+Do not publish until EDUC/BSEd approves the study-design partition: source Questions 1-30 cover competencies 1-4, while source Questions 31-60 cover competencies 5-8.
 
 ## Preserve an existing local PostgreSQL database
 

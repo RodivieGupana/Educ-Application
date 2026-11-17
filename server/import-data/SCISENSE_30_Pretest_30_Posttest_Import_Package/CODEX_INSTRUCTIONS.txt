@@ -1,0 +1,28 @@
+ROLE: Senior React/TypeScript/Express/PostgreSQL engineer for SCISENSE.
+
+TASK: Integrate the attached scisense_pretest_posttest_60_questions.json into the CURRENT D:\EDUC application and Render database using an auditable, safe, idempotent importer.
+
+CONTEXT:
+- Source is the EDUC/BSEd team's Science 10 Term 1 examination.
+- Pre-Test = original source Q1–30 (30 questions).
+- Post-Test = original source Q31–60 (30 questions), displayed as App Q1–30.
+- All 60 questions each have four options and an answer key from the source table on page 11.
+- Existing app previously used 16-item overall tests (pre-test empty; post-test populated). Session assessments have 5 items each and MUST remain unchanged.
+- Current DB may contain drafts, published sessions, students, and historical test attempts. NEVER delete or alter student attempt history, scores, research assignments, or session content.
+
+FIRST: inspect current code and DB schema, importer, API routes, teacher dashboard, student dashboard, and existing tests. DO NOT assume the older local zip or code has the latest schema. Make a concise change plan.
+
+IMPLEMENTATION:
+1. Create a separate, versioned official overall-instrument import script consuming JSON in a server-only, non-public folder. Verify source hash, exactly 30+30 unique source numbers 1..60, exactly four options, all correct_option values 0..3, and correct_letter agreement. Reject duplicates, missing questions, and malformed data.
+2. Run dry-run/validation without DB modifications; provide counts and changed record preview.
+3. For the overall pre/post assessments: import both as DRAFT, creating NEW distinct content version records and retaining old 16-item post-test/answer keys and old attempt history for auditability. If there are already official attempts or published assessments, do not overwrite them in place. Assess/version routing must select the intended active published version without ambiguity; do not expose drafts to students.
+4. Preserve UUIDs and published records; idempotent re-run should be a no-op. Transactions and a lock to prevent concurrent imports.
+5. Update ALL hard-coded overall exam limits/counts/UI messages from 16 to 30, including pretest gate on Student Dashboard, teacher review/publishing validation, results/percentage, backend validation, and tests. Do not modify per-session 5-item assessments or eight sequential sessions.
+6. Make teacher review include source question number and app position, and ensure answer keys NEVER appear in student API responses or client bundles.
+7. Add a database audit verifying exactly 30 usable questions in each new draft assessment, all correct keys, and no old attempt references changed.
+8. Run lint/build/tests, inspect post-import teacher and student flows. Provide deployment commands for the current repo. DO NOT automatically deploy, run remote database imports, or publish until I explicitly instruct you.
+9. Clearly flag the study-design issue: source Q1–30 are competencies 1–4, source Q31–60 competencies 5–8; EDUC/BSEd must approve this partition for pre/post score comparison.
+
+IMPORTANT: Never fabricate questions/answers, never change wording or order of A–D options, never create fake student scores, and never substitute another assessment bank. All imported content must exactly match the attached JSON (ultimately the source DOCX). Retain the separate 20-item interest survey outside these exams.
+
+OUTPUT: files changed, validated counts, schema/version strategy, safety checks, test results, how to import to Render after backup, and how to publish from Teacher Dashboard only after approval.

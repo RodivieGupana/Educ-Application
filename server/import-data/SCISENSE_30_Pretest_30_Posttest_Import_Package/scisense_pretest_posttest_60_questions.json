@@ -1,0 +1,871 @@
+{
+  "metadata": {
+    "format_version": "1.0",
+    "source_document": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx",
+    "source_sha256": "32ddfa928dff8030c6096aff8771c0ccfd7861875f185f665b47181da30aa01c",
+    "subject": "Science 10",
+    "source_exam": "Term 1 Examination",
+    "source_answer_key": "Page 11 — ANSWER KEY: SCIENCE 10-TERM 1 EXAMINATION",
+    "source_question_numbers": "1-60",
+    "mapping_note": "Pre-Test 1-30; Post-Test 31-60 re-numbered 1-30 in the application. No shared question.",
+    "research_caution": "The source TOS assigns questions 1-30 to the first four competencies and questions 31-60 to the last four. These are not equivalent pre/post measures without educator review."
+  },
+  "assessments": [
+    {
+      "kind": "pretest",
+      "title": "Overall Pre-Test",
+      "expected_items": 30,
+      "intended_initial_status": "draft",
+      "questions": [
+        {
+          "source_question_number": 1,
+          "prompt": "What is homeostasis?",
+          "options": [
+            "The process of producing energy from food",
+            "The ability of the body to maintain a relatively stable internal environment",
+            "The movement of substances from one organ to another",
+            "The process of increasing body temperature"
+          ],
+          "position": 1,
+          "correct_letter": "B",
+          "correct_option": 1,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-1"
+        },
+        {
+          "source_question_number": 2,
+          "prompt": "Which of the following is an example of homeostasis?",
+          "options": [
+            "The body maintaining a relatively stable internal temperature",
+            "The body growing taller during adolescence",
+            "The skin changing color after exposure to sunlight",
+            "The muscles increasing in size after exercise"
+          ],
+          "position": 2,
+          "correct_letter": "A",
+          "correct_option": 0,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-2"
+        },
+        {
+          "source_question_number": 3,
+          "prompt": "Which condition is regulated by homeostasis?",
+          "options": [
+            "Hair length",
+            "Eye color",
+            "Blood glucose level",
+            "Fingerprint pattern"
+          ],
+          "position": 3,
+          "correct_letter": "C",
+          "correct_option": 2,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-3"
+        },
+        {
+          "source_question_number": 4,
+          "prompt": "Why is homeostasis important to the human body?",
+          "options": [
+            "It prevents all changes from occurring in the body.",
+            "It allows the body to function without using energy.",
+            "It makes the body independent of its environment.",
+            "It keeps internal conditions within suitable ranges for normal cell function."
+          ],
+          "position": 4,
+          "correct_letter": "D",
+          "correct_option": 3,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-4"
+        },
+        {
+          "source_question_number": 5,
+          "prompt": "A person's body temperature rises during exercise. After resting, the temperature gradually returns to its normal range. What does this demonstrate?",
+          "options": [
+            "Digestion",
+            "Homeostasis",
+            "Growth",
+            "Reproduction"
+          ],
+          "position": 5,
+          "correct_letter": "B",
+          "correct_option": 1,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-5"
+        },
+        {
+          "source_question_number": 6,
+          "prompt": "Which situation best demonstrates the importance of homeostasis?",
+          "options": [
+            "A person changes eye color as they grow older.",
+            "A person develops stronger muscles after training.",
+            "A person's blood glucose is regulated so cells receive an appropriate energy supply.",
+            "A person's hair grows longer over several months."
+          ],
+          "position": 6,
+          "correct_letter": "C",
+          "correct_option": 2,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-6"
+        },
+        {
+          "source_question_number": 7,
+          "prompt": "A person experiences a prolonged disturbance in blood glucose regulation. Which outcome is most likely if the disturbance is severe and untreated?",
+          "options": [
+            "Normal cellular functions may be disrupted.",
+            "All body systems will stop communicating.",
+            "The body will no longer require energy.",
+            "The person will become completely resistant to environmental changes."
+          ],
+          "position": 7,
+          "correct_letter": "A",
+          "correct_option": 0,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-7"
+        },
+        {
+          "source_question_number": 8,
+          "prompt": "Which structure detects a change in the internal or external environment?",
+          "options": [
+            "Effector",
+            "Control center",
+            "Receptor",
+            "Hormone"
+          ],
+          "position": 8,
+          "correct_letter": "C",
+          "correct_option": 2,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-8"
+        },
+        {
+          "source_question_number": 9,
+          "prompt": "What is the main function of the control center in a homeostatic response?",
+          "options": [
+            "To detect all environmental changes",
+            "To interpret information and coordinate an appropriate response",
+            "To produce movement in every body part",
+            "To prevent receptors from detecting changes"
+          ],
+          "position": 9,
+          "correct_letter": "B",
+          "correct_option": 1,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-9"
+        },
+        {
+          "source_question_number": 10,
+          "prompt": "Which of the following is an example of an effector?",
+          "options": [
+            "A sensory receptor detecting heat",
+            "The brain receiving information",
+            "A control center comparing body temperature",
+            "Sweat glands producing sweat"
+          ],
+          "position": 10,
+          "correct_letter": "D",
+          "correct_option": 3,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-10"
+        },
+        {
+          "source_question_number": 11,
+          "prompt": "Which sequence correctly describes the basic components of a homeostatic response?",
+          "options": [
+            "Receptor → Control center → Effector",
+            "Effector → Receptor → Control center",
+            "Control center → Effector → Receptor",
+            "Receptor → Effector → Control center"
+          ],
+          "position": 11,
+          "correct_letter": "A",
+          "correct_option": 0,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-11"
+        },
+        {
+          "source_question_number": 12,
+          "prompt": "Which part of the nervous system helps coordinate many rapid homeostatic responses?",
+          "options": [
+            "Digestive system",
+            "Skeletal system",
+            "Nervous system",
+            "Integumentary system"
+          ],
+          "position": 12,
+          "correct_letter": "C",
+          "correct_option": 2,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-12"
+        },
+        {
+          "source_question_number": 13,
+          "prompt": "A person touches a hot surface. Sensory receptors detect the heat, the nervous system processes the information, and muscles move the hand away. Which part of the response acts as the effector?",
+          "options": [
+            "The sensory receptors in the skin",
+            "The muscles that move the hand",
+            "The control center in the nervous system",
+            "The hot surface"
+          ],
+          "position": 13,
+          "correct_letter": "B",
+          "correct_option": 1,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-13"
+        },
+        {
+          "source_question_number": 14,
+          "prompt": "A student's body temperature rises. The control center receives information from temperature receptors and activates sweat glands. What would most directly happen if the sweat glands could not respond?",
+          "options": [
+            "The receptors would immediately stop detecting temperature.",
+            "The control center would no longer receive information.",
+            "The body would automatically stop producing heat.",
+            "The cooling response would be less effective."
+          ],
+          "position": 14,
+          "correct_letter": "D",
+          "correct_option": 3,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-14"
+        },
+        {
+          "source_question_number": 15,
+          "prompt": "A person has a damaged sensory pathway that prevents temperature information from reaching the control center. Which statement best explains the possible consequence?",
+          "options": [
+            "The body may fail to coordinate an appropriate temperature-regulating response.",
+            "The effectors will always produce a stronger response.",
+            "The body will automatically maintain a constant temperature.",
+            "The control center will no longer be needed."
+          ],
+          "position": 15,
+          "correct_letter": "A",
+          "correct_option": 0,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-15"
+        },
+        {
+          "source_question_number": 16,
+          "prompt": "What is a feedback mechanism in the human body?",
+          "options": [
+            "A process that permanently stops all body changes",
+            "A process that only occurs during illness",
+            "A process in which the result of a response influences the ongoing process",
+            "A process that prevents organs from communicating"
+          ],
+          "position": 16,
+          "correct_letter": "C",
+          "correct_option": 2,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-16"
+        },
+        {
+          "source_question_number": 17,
+          "prompt": "Which feedback mechanism generally counteracts a change and helps restore a regulated condition?",
+          "options": [
+            "Positive feedback",
+            "Negative feedback",
+            "Feedforward inhibition",
+            "External feedback"
+          ],
+          "position": 17,
+          "correct_letter": "B",
+          "correct_option": 1,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-17"
+        },
+        {
+          "source_question_number": 18,
+          "prompt": "Which feedback mechanism amplifies or strengthens an ongoing change?",
+          "options": [
+            "Negative feedback",
+            "Homeostatic inhibition",
+            "Temperature regulation",
+            "Positive feedback"
+          ],
+          "position": 18,
+          "correct_letter": "D",
+          "correct_option": 3,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-18"
+        },
+        {
+          "source_question_number": 19,
+          "prompt": "Which of the following is an example of negative feedback?",
+          "options": [
+            "Sweating when body temperature rises",
+            "Stronger uterine contractions during childbirth",
+            "Increasing platelet activation during blood clotting",
+            "Increasing oxytocin release during labor"
+          ],
+          "position": 19,
+          "correct_letter": "A",
+          "correct_option": 0,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-19"
+        },
+        {
+          "source_question_number": 20,
+          "prompt": "A process begins with a small change. The response increases that change, causing an even stronger response. Which mechanism is most likely involved?",
+          "options": [
+            "Negative feedback",
+            "Homeostatic restoration",
+            "Positive feedback",
+            "Temperature regulation"
+          ],
+          "position": 20,
+          "correct_letter": "C",
+          "correct_option": 2,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-20"
+        },
+        {
+          "source_question_number": 21,
+          "prompt": "Why are feedback mechanisms important in maintaining homeostasis?",
+          "options": [
+            "They prevent all internal changes from occurring.",
+            "They help regulate body conditions by coordinating responses to changes.",
+            "They make every body response increase continuously.",
+            "They eliminate the need for receptors and effectors."
+          ],
+          "position": 21,
+          "correct_letter": "B",
+          "correct_option": 1,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-21"
+        },
+        {
+          "source_question_number": 22,
+          "prompt": "A feedback mechanism amplifies a response. Why does this not always lead to an uncontrolled increase in body activity?",
+          "options": [
+            "All positive feedback mechanisms immediately stop after beginning.",
+            "Positive feedback always decreases the original stimulus.",
+            "Positive feedback does not involve changes in body activity.",
+            "Positive feedback commonly operates until a specific event or endpoint stops the process."
+          ],
+          "position": 22,
+          "correct_letter": "D",
+          "correct_option": 3,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-22"
+        },
+        {
+          "source_question_number": 23,
+          "prompt": "What happens when body temperature rises above its normal range?",
+          "options": [
+            "Sweating increases to help cool the body.",
+            "Shivering increases to produce more heat.",
+            "Sweat production completely stops.",
+            "The body stops regulating temperature."
+          ],
+          "position": 23,
+          "correct_letter": "A",
+          "correct_option": 0,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-23"
+        },
+        {
+          "source_question_number": 24,
+          "prompt": "Which response helps the body conserve heat when its temperature drops?",
+          "options": [
+            "Increased sweating",
+            "Increased heat loss through the skin",
+            "Shivering and reduced heat loss",
+            "Decreased muscle activity in all circumstances"
+          ],
+          "position": 24,
+          "correct_letter": "C",
+          "correct_option": 2,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-24"
+        },
+        {
+          "source_question_number": 25,
+          "prompt": "Which part of the brain is primarily responsible for regulating body temperature?",
+          "options": [
+            "Cerebellum",
+            "Hypothalamus",
+            "Medulla oblongata",
+            "Occipital lobe"
+          ],
+          "position": 25,
+          "correct_letter": "B",
+          "correct_option": 1,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-25"
+        },
+        {
+          "source_question_number": 26,
+          "prompt": "What is the main purpose of sweating during overheating?",
+          "options": [
+            "To increase heat production",
+            "To raise blood glucose",
+            "To increase body temperature",
+            "To promote heat loss through evaporation"
+          ],
+          "position": 26,
+          "correct_letter": "D",
+          "correct_option": 3,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-26"
+        },
+        {
+          "source_question_number": 27,
+          "prompt": "Which statement correctly describes negative feedback?",
+          "options": [
+            "It produces a response that opposes the original change.",
+            "It always increases the original change.",
+            "It prevents the body from detecting changes.",
+            "It only occurs during childbirth."
+          ],
+          "position": 27,
+          "correct_letter": "A",
+          "correct_option": 0,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-27"
+        },
+        {
+          "source_question_number": 28,
+          "prompt": "A person's body temperature rises from 37°C to 39°C during physical activity. The body activates sweating and increases blood flow to the skin. Which explanation best describes the response?",
+          "options": [
+            "It amplifies the temperature increase.",
+            "It prevents the body from detecting heat.",
+            "It counteracts the temperature increase and promotes cooling.",
+            "It permanently changes the body's temperature set point."
+          ],
+          "position": 28,
+          "correct_letter": "C",
+          "correct_option": 2,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-28"
+        },
+        {
+          "source_question_number": 29,
+          "prompt": "A person has a reduced ability to sweat. During hot weather, which problem is most likely to occur?",
+          "options": [
+            "The body will produce no heat.",
+            "The body may have difficulty cooling itself.",
+            "The body will automatically reduce its temperature below normal.",
+            "The person will become unable to detect changes in temperature."
+          ],
+          "position": 29,
+          "correct_letter": "B",
+          "correct_option": 1,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-29"
+        },
+        {
+          "source_question_number": 30,
+          "prompt": "A student argues that negative feedback always makes a body condition decrease. Which response best evaluates this claim?",
+          "options": [
+            "Correct, because negative feedback always lowers body temperature.",
+            "Correct, because negative feedback only decreases body activity.",
+            "Incorrect, because negative feedback does not regulate body conditions.",
+            "Incorrect, because negative feedback counteracts a change; it may increase or decrease a condition depending on the disturbance."
+          ],
+          "position": 30,
+          "correct_letter": "D",
+          "correct_option": 3,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-30"
+        }
+      ]
+    },
+    {
+      "kind": "posttest",
+      "title": "Overall Post-Test",
+      "expected_items": 30,
+      "intended_initial_status": "draft",
+      "questions": [
+        {
+          "source_question_number": 31,
+          "prompt": "Which hormone plays an important role in strengthening uterine contractions during childbirth?",
+          "options": [
+            "Insulin",
+            "Thyroxine",
+            "Oxytocin",
+            "Melatonin"
+          ],
+          "position": 1,
+          "correct_letter": "C",
+          "correct_option": 2,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-31"
+        },
+        {
+          "source_question_number": 32,
+          "prompt": "What happens during positive feedback in childbirth?",
+          "options": [
+            "Uterine contractions stimulate further oxytocin release, strengthening contractions.",
+            "Uterine contractions immediately stop oxytocin release.",
+            "Oxytocin decreases the strength of uterine contractions.",
+            "The cervix closes as contractions become stronger."
+          ],
+          "position": 2,
+          "correct_letter": "A",
+          "correct_option": 0,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-32"
+        },
+        {
+          "source_question_number": 33,
+          "prompt": "Which of the following is another example of positive feedback?",
+          "options": [
+            "Sweating when body temperature rises",
+            "Shivering when body temperature falls",
+            "Insulin lowering blood glucose",
+            "Platelets activating additional platelets during blood clotting"
+          ],
+          "position": 3,
+          "correct_letter": "D",
+          "correct_option": 3,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-33"
+        },
+        {
+          "source_question_number": 34,
+          "prompt": "What event normally ends the positive feedback cycle during childbirth?",
+          "options": [
+            "The beginning of the first contraction",
+            "The birth of the baby",
+            "The release of the first oxytocin molecule",
+            "The beginning of cervical dilation"
+          ],
+          "position": 4,
+          "correct_letter": "B",
+          "correct_option": 1,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-34"
+        },
+        {
+          "source_question_number": 35,
+          "prompt": "During childbirth, stronger uterine contractions stimulate additional oxytocin release. How does this affect the process?",
+          "options": [
+            "It weakens contractions until they stop.",
+            "It prevents the cervix from dilating.",
+            "It strengthens contractions and helps progress labor.",
+            "It immediately restores the uterus to its resting state."
+          ],
+          "position": 5,
+          "correct_letter": "C",
+          "correct_option": 2,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-35"
+        },
+        {
+          "source_question_number": 36,
+          "prompt": "Why is positive feedback useful during childbirth?",
+          "options": [
+            "It amplifies contractions until the baby is delivered.",
+            "It keeps the uterus permanently contracted.",
+            "It prevents the release of hormones.",
+            "It maintains a constant body temperature."
+          ],
+          "position": 6,
+          "correct_letter": "A",
+          "correct_option": 0,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-36"
+        },
+        {
+          "source_question_number": 37,
+          "prompt": "A medical condition causes oxytocin release to remain excessively high after childbirth. Which outcome best explains why positive feedback must have an appropriate endpoint?",
+          "options": [
+            "Uterine contractions will always stop immediately.",
+            "The body will no longer need negative feedback.",
+            "All hormone activity will permanently end.",
+            "The amplified response may continue longer than necessary and cause complications."
+          ],
+          "position": 7,
+          "correct_letter": "D",
+          "correct_option": 3,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-37"
+        },
+        {
+          "source_question_number": 38,
+          "prompt": "Which statement correctly compares positive and negative feedback?",
+          "options": [
+            "Both always amplify the original change.",
+            "Negative feedback counteracts a change, while positive feedback amplifies it.",
+            "Positive feedback maintains a stable condition, while negative feedback always disrupts it.",
+            "Both mechanisms stop all body responses."
+          ],
+          "position": 8,
+          "correct_letter": "B",
+          "correct_option": 1,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-38"
+        },
+        {
+          "source_question_number": 39,
+          "prompt": "Which of the following is an example of negative feedback?",
+          "options": [
+            "Stronger uterine contractions during childbirth",
+            "Platelet activation during blood clotting",
+            "Sweating that helps lower an elevated body temperature",
+            "Oxytocin release that strengthens contractions"
+          ],
+          "position": 9,
+          "correct_letter": "C",
+          "correct_option": 2,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-39"
+        },
+        {
+          "source_question_number": 40,
+          "prompt": "Which of the following is an example of positive feedback?",
+          "options": [
+            "Oxytocin release that strengthens uterine contractions",
+            "Shivering when body temperature falls",
+            "Sweating when body temperature rises",
+            "Insulin lowering elevated blood glucose"
+          ],
+          "position": 10,
+          "correct_letter": "A",
+          "correct_option": 0,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-40"
+        },
+        {
+          "source_question_number": 41,
+          "prompt": "Which statement is true about positive feedback?",
+          "options": [
+            "It always restores a body condition to its normal range.",
+            "It only occurs in the nervous system.",
+            "It prevents a response from becoming stronger.",
+            "It strengthens a response until a particular event or endpoint stops the process."
+          ],
+          "position": 11,
+          "correct_letter": "D",
+          "correct_option": 3,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-41"
+        },
+        {
+          "source_question_number": 42,
+          "prompt": "Two students are comparing childbirth and body temperature regulation. Which comparison is correct?",
+          "options": [
+            "Both processes use positive feedback because both involve changes in the body.",
+            "Childbirth uses positive feedback to strengthen contractions, while temperature regulation uses negative feedback to counteract temperature changes.",
+            "Childbirth uses negative feedback to strengthen contractions, while temperature regulation uses positive feedback to cool the body.",
+            "Both processes use negative feedback because both involve homeostasis."
+          ],
+          "position": 12,
+          "correct_letter": "B",
+          "correct_option": 1,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-42"
+        },
+        {
+          "source_question_number": 43,
+          "prompt": "A student claims that positive feedback is always harmful because it amplifies a response. Which evaluation is most accurate?",
+          "options": [
+            "The claim is correct because positive feedback always causes disease.",
+            "The claim is correct because all amplification is harmful.",
+            "The claim is incorrect because positive feedback can be useful when it helps complete a specific process, such as childbirth.",
+            "The claim is incorrect because positive feedback never amplifies a response."
+          ],
+          "position": 13,
+          "correct_letter": "C",
+          "correct_option": 2,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-43"
+        },
+        {
+          "source_question_number": 44,
+          "prompt": "A patient experiences prolonged uterine contractions after childbirth. Which explanation best distinguishes the role of positive and negative feedback in this situation?",
+          "options": [
+            "Positive feedback can amplify contractions, while negative feedback and other regulatory processes help restore the body after the process ends.",
+            "Positive feedback always stops contractions, while negative feedback strengthens them.",
+            "Both feedback mechanisms always increase uterine contractions.",
+            "Neither mechanism has any role in regulating body responses."
+          ],
+          "position": 14,
+          "correct_letter": "A",
+          "correct_option": 0,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-44"
+        },
+        {
+          "source_question_number": 45,
+          "prompt": "A person's blood glucose level rises after eating. Which hormone helps lower blood glucose?",
+          "options": [
+            "Oxytocin",
+            "Insulin",
+            "Adrenaline",
+            "Melatonin"
+          ],
+          "position": 15,
+          "correct_letter": "B",
+          "correct_option": 1,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-45"
+        },
+        {
+          "source_question_number": 46,
+          "prompt": "When blood glucose decreases, which hormone helps raise it by stimulating the release of glucose into the blood?",
+          "options": [
+            "Insulin",
+            "Oxytocin",
+            "Glucagon",
+            "Estrogen"
+          ],
+          "position": 16,
+          "correct_letter": "C",
+          "correct_option": 2,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-46"
+        },
+        {
+          "source_question_number": 47,
+          "prompt": "Which feedback mechanism is primarily involved when insulin lowers elevated blood glucose?",
+          "options": [
+            "Negative feedback",
+            "Positive feedback",
+            "Neither feedback mechanism",
+            "Both mechanisms equally"
+          ],
+          "position": 17,
+          "correct_letter": "A",
+          "correct_option": 0,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-47"
+        },
+        {
+          "source_question_number": 48,
+          "prompt": "A cut on the skin causes platelets to activate. Activated platelets release chemicals that attract and activate more platelets. What type of feedback is occurring?",
+          "options": [
+            "Negative feedback",
+            "Temperature regulation",
+            "Homeostatic inhibition",
+            "Positive feedback"
+          ],
+          "position": 18,
+          "correct_letter": "D",
+          "correct_option": 3,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-48"
+        },
+        {
+          "source_question_number": 49,
+          "prompt": "Which situation best demonstrates a negative feedback response?",
+          "options": [
+            "Uterine contractions become stronger during childbirth.",
+            "A rise in body temperature triggers sweating, which cools the body.",
+            "Platelets activate more platelets during clot formation.",
+            "Oxytocin release increases as contractions strengthen."
+          ],
+          "position": 19,
+          "correct_letter": "B",
+          "correct_option": 1,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-49"
+        },
+        {
+          "source_question_number": 50,
+          "prompt": "A person has high blood glucose after a meal. The pancreas releases insulin, causing body cells to take up glucose and reducing blood glucose levels. Which statement best explains this process?",
+          "options": [
+            "Positive feedback amplifies the rise in blood glucose.",
+            "The response has no relationship to homeostasis.",
+            "Negative feedback counteracts the increase in blood glucose.",
+            "The process prevents glucose from entering body cells."
+          ],
+          "position": 20,
+          "correct_letter": "C",
+          "correct_option": 2,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-50"
+        },
+        {
+          "source_question_number": 51,
+          "prompt": "A person with diabetes has insufficient insulin activity. After eating, blood glucose remains elevated for a long period. Which explanation best describes the problem?",
+          "options": [
+            "The negative feedback response is less effective at lowering blood glucose.",
+            "Positive feedback is preventing blood glucose from rising.",
+            "The body is producing too much insulin.",
+            "The body has permanently stopped detecting glucose."
+          ],
+          "position": 21,
+          "correct_letter": "A",
+          "correct_option": 0,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-51"
+        },
+        {
+          "source_question_number": 52,
+          "prompt": "A student observes that blood clotting continues longer than necessary because the positive feedback process does not stop appropriately. Which conclusion is best supported?",
+          "options": [
+            "Positive feedback always decreases platelet activity.",
+            "Positive feedback is unrelated to blood clotting.",
+            "Negative feedback is responsible for increasing platelet activity.",
+            "An amplified response requires appropriate regulation or termination to prevent excessive clot formation."
+          ],
+          "position": 22,
+          "correct_letter": "D",
+          "correct_option": 3,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-52"
+        },
+        {
+          "source_question_number": 53,
+          "prompt": "Which statement best describes the relationship between homeostasis and feedback mechanisms?",
+          "options": [
+            "Homeostasis prevents the body from responding to changes.",
+            "Feedback mechanisms help regulate internal conditions and contribute to homeostasis.",
+            "Homeostasis only occurs when positive feedback is active.",
+            "Feedback mechanisms eliminate the need for body coordination."
+          ],
+          "position": 23,
+          "correct_letter": "B",
+          "correct_option": 1,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-53"
+        },
+        {
+          "source_question_number": 54,
+          "prompt": "Which sequence best represents a typical homeostatic response?",
+          "options": [
+            "Effector → Receptor → Control center → Response",
+            "Control center → Receptor → Effector → Response",
+            "Receptor detects a change → Control center processes information → Effector responds",
+            "Response → Effector → Receptor → Control center"
+          ],
+          "position": 24,
+          "correct_letter": "C",
+          "correct_option": 2,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-54"
+        },
+        {
+          "source_question_number": 55,
+          "prompt": "Which process demonstrates the integration of body coordination, negative feedback, and homeostasis?",
+          "options": [
+            "Temperature receptors detect overheating, the control center activates sweating, and body temperature decreases toward its normal range.",
+            "Uterine contractions strengthen until childbirth is completed.",
+            "Platelets activate more platelets until a clot forms.",
+            "A person grows taller as the bones lengthen."
+          ],
+          "position": 25,
+          "correct_letter": "A",
+          "correct_option": 0,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-55"
+        },
+        {
+          "source_question_number": 56,
+          "prompt": "Which situation best illustrates the role of positive feedback in a process that has a clear endpoint?",
+          "options": [
+            "Sweating reduces elevated body temperature.",
+            "Insulin lowers elevated blood glucose.",
+            "Shivering helps restore body temperature.",
+            "Uterine contractions become stronger until the baby is delivered."
+          ],
+          "position": 26,
+          "correct_letter": "D",
+          "correct_option": 3,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-56"
+        },
+        {
+          "source_question_number": 57,
+          "prompt": "Which statement best summarizes how homeostasis is maintained?",
+          "options": [
+            "The body prevents all internal changes from occurring.",
+            "The body detects changes and coordinates responses that help regulate internal conditions.",
+            "The body uses only positive feedback to maintain stable conditions.",
+            "The body maintains internal conditions without using receptors or effectors."
+          ],
+          "position": 27,
+          "correct_letter": "B",
+          "correct_option": 1,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-57"
+        },
+        {
+          "source_question_number": 58,
+          "prompt": "A person's body temperature rises during exercise. Temperature receptors detect the change, the hypothalamus coordinates a response, and sweat glands release sweat. Which statement correctly integrates the process?",
+          "options": [
+            "Positive feedback amplifies overheating until the body reaches a higher temperature.",
+            "The receptors directly produce sweat without involving a control center.",
+            "The response uses body coordination and negative feedback to help restore temperature toward its normal range.",
+            "Homeostasis prevents the body from responding to exercise."
+          ],
+          "position": 28,
+          "correct_letter": "C",
+          "correct_option": 2,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-58"
+        },
+        {
+          "source_question_number": 59,
+          "prompt": "A student compares blood clotting and body temperature regulation. Which explanation correctly integrates the feedback mechanisms involved?",
+          "options": [
+            "Both processes use positive feedback to maintain stable internal conditions.",
+            "Blood clotting uses negative feedback to amplify platelet activation, while temperature regulation uses positive feedback to cool the body.",
+            "Both processes use negative feedback because all body processes must oppose changes.",
+            "Blood clotting uses positive feedback to amplify platelet activation, while temperature regulation uses negative feedback to counteract temperature changes."
+          ],
+          "position": 29,
+          "correct_letter": "D",
+          "correct_option": 3,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-59"
+        },
+        {
+          "source_question_number": 60,
+          "prompt": "A student is asked to design a model demonstrating homeostasis and feedback mechanisms. Which model best represents the relationship among receptors, control centers, effectors, and feedback?",
+          "options": [
+            "A model showing a receptor detecting a change, a control center coordinating a response, an effector producing an action, and feedback influencing the ongoing process.",
+            "A model showing effectors acting without receiving information from receptors or control centers.",
+            "A model showing positive feedback as the only mechanism involved in all homeostatic responses.",
+            "A model showing that homeostasis occurs only when internal conditions never change."
+          ],
+          "position": 30,
+          "correct_letter": "A",
+          "correct_option": 0,
+          "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-60"
+        }
+      ]
+    }
+  ]
+}

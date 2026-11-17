@@ -13,6 +13,7 @@ import type { AssessmentState, SessionSummary, StudentDashboardData } from '../t
 
 const modeNames = { A: 'Read & Explore', B: 'Listen & Learn', C: 'Watch & Learn' }
 const modeIcons = { A: BookOpen, B: Headphones, C: Video }
+const OVERALL_ASSESSMENT_ITEMS = 30
 
 export function StudentDashboard() {
   const [data, setData] = useState<StudentDashboardData | null>(null)
@@ -32,9 +33,9 @@ function StudentDashboardContent({ data }: { data: StudentDashboardData }) {
   const { profile } = data
   const firstName = profile.full_name.trim().split(/\s+/)[0]
   const ModeIcon = profile.learning_mode ? modeIcons[profile.learning_mode] : Clock3
-  const preReady = isUuid(data.pretest?.id) && data.pretest?.status === 'published' && data.pretest.item_count === 16 && data.pretest.missing_keys === 0
+  const preReady = isUuid(data.pretest?.id) && data.pretest?.status === 'published' && data.pretest.item_count === OVERALL_ASSESSMENT_ITEMS && data.pretest.missing_keys === 0
   const preCompleted = Boolean(data.pretest?.completed)
-  const postReady = isUuid(data.posttest?.id) && data.posttest?.status === 'published' && data.posttest.item_count === 16 && data.posttest.missing_keys === 0
+  const postReady = isUuid(data.posttest?.id) && data.posttest?.status === 'published' && data.posttest.item_count === OVERALL_ASSESSMENT_ITEMS && data.posttest.missing_keys === 0
   const continueTask = useMemo(() => {
     if (!profile.learning_mode) return null
     if (!preCompleted && preReady && data.pretest) return {
@@ -192,9 +193,9 @@ function AssessmentJourneyCard({ kind, assessment, ready, unlocked, completed }:
   const href = isUuid(assessment?.id) ? `/assessment/${assessment.id}` : undefined
   const title = pretest ? 'Overall Pre-Test' : 'Overall Post-Test'
   const description = completed
-    ? `Completed · ${assessment?.score ?? 0}/${assessment?.total_items ?? 16}`
+    ? `Completed · ${assessment?.score ?? 0}/${assessment?.total_items ?? assessment?.item_count ?? OVERALL_ASSESSMENT_ITEMS}`
     : !ready
-      ? 'Waiting for a complete teacher-approved 16-item instrument.'
+      ? 'Waiting for a complete teacher-approved 30-item instrument.'
       : !unlocked
         ? pretest ? 'A learning mode must be assigned first.' : 'Complete all eight sessions first.'
         : pretest ? 'Complete this once before Session 1. No passing score is required.' : 'Complete this once to measure your learning growth.'

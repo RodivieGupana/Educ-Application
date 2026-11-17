@@ -1,0 +1,441 @@
+{
+  "metadata": {
+    "format_version": "1.0",
+    "source_document": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx",
+    "source_sha256": "32ddfa928dff8030c6096aff8771c0ccfd7861875f185f665b47181da30aa01c",
+    "subject": "Science 10",
+    "source_exam": "Term 1 Examination",
+    "source_answer_key": "Page 11 — ANSWER KEY: SCIENCE 10-TERM 1 EXAMINATION",
+    "source_question_numbers": "1-60",
+    "mapping_note": "Pre-Test 1-30; Post-Test 31-60 re-numbered 1-30 in the application. No shared question.",
+    "research_caution": "The source TOS assigns questions 1-30 to the first four competencies and questions 31-60 to the last four. These are not equivalent pre/post measures without educator review."
+  },
+  "assessment": {
+    "kind": "pretest",
+    "title": "Overall Pre-Test",
+    "expected_items": 30,
+    "intended_initial_status": "draft",
+    "questions": [
+      {
+        "source_question_number": 1,
+        "prompt": "What is homeostasis?",
+        "options": [
+          "The process of producing energy from food",
+          "The ability of the body to maintain a relatively stable internal environment",
+          "The movement of substances from one organ to another",
+          "The process of increasing body temperature"
+        ],
+        "position": 1,
+        "correct_letter": "B",
+        "correct_option": 1,
+        "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-1"
+      },
+      {
+        "source_question_number": 2,
+        "prompt": "Which of the following is an example of homeostasis?",
+        "options": [
+          "The body maintaining a relatively stable internal temperature",
+          "The body growing taller during adolescence",
+          "The skin changing color after exposure to sunlight",
+          "The muscles increasing in size after exercise"
+        ],
+        "position": 2,
+        "correct_letter": "A",
+        "correct_option": 0,
+        "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-2"
+      },
+      {
+        "source_question_number": 3,
+        "prompt": "Which condition is regulated by homeostasis?",
+        "options": [
+          "Hair length",
+          "Eye color",
+          "Blood glucose level",
+          "Fingerprint pattern"
+        ],
+        "position": 3,
+        "correct_letter": "C",
+        "correct_option": 2,
+        "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-3"
+      },
+      {
+        "source_question_number": 4,
+        "prompt": "Why is homeostasis important to the human body?",
+        "options": [
+          "It prevents all changes from occurring in the body.",
+          "It allows the body to function without using energy.",
+          "It makes the body independent of its environment.",
+          "It keeps internal conditions within suitable ranges for normal cell function."
+        ],
+        "position": 4,
+        "correct_letter": "D",
+        "correct_option": 3,
+        "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-4"
+      },
+      {
+        "source_question_number": 5,
+        "prompt": "A person's body temperature rises during exercise. After resting, the temperature gradually returns to its normal range. What does this demonstrate?",
+        "options": [
+          "Digestion",
+          "Homeostasis",
+          "Growth",
+          "Reproduction"
+        ],
+        "position": 5,
+        "correct_letter": "B",
+        "correct_option": 1,
+        "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-5"
+      },
+      {
+        "source_question_number": 6,
+        "prompt": "Which situation best demonstrates the importance of homeostasis?",
+        "options": [
+          "A person changes eye color as they grow older.",
+          "A person develops stronger muscles after training.",
+          "A person's blood glucose is regulated so cells receive an appropriate energy supply.",
+          "A person's hair grows longer over several months."
+        ],
+        "position": 6,
+        "correct_letter": "C",
+        "correct_option": 2,
+        "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-6"
+      },
+      {
+        "source_question_number": 7,
+        "prompt": "A person experiences a prolonged disturbance in blood glucose regulation. Which outcome is most likely if the disturbance is severe and untreated?",
+        "options": [
+          "Normal cellular functions may be disrupted.",
+          "All body systems will stop communicating.",
+          "The body will no longer require energy.",
+          "The person will become completely resistant to environmental changes."
+        ],
+        "position": 7,
+        "correct_letter": "A",
+        "correct_option": 0,
+        "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-7"
+      },
+      {
+        "source_question_number": 8,
+        "prompt": "Which structure detects a change in the internal or external environment?",
+        "options": [
+          "Effector",
+          "Control center",
+          "Receptor",
+          "Hormone"
+        ],
+        "position": 8,
+        "correct_letter": "C",
+        "correct_option": 2,
+        "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-8"
+      },
+      {
+        "source_question_number": 9,
+        "prompt": "What is the main function of the control center in a homeostatic response?",
+        "options": [
+          "To detect all environmental changes",
+          "To interpret information and coordinate an appropriate response",
+          "To produce movement in every body part",
+          "To prevent receptors from detecting changes"
+        ],
+        "position": 9,
+        "correct_letter": "B",
+        "correct_option": 1,
+        "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-9"
+      },
+      {
+        "source_question_number": 10,
+        "prompt": "Which of the following is an example of an effector?",
+        "options": [
+          "A sensory receptor detecting heat",
+          "The brain receiving information",
+          "A control center comparing body temperature",
+          "Sweat glands producing sweat"
+        ],
+        "position": 10,
+        "correct_letter": "D",
+        "correct_option": 3,
+        "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-10"
+      },
+      {
+        "source_question_number": 11,
+        "prompt": "Which sequence correctly describes the basic components of a homeostatic response?",
+        "options": [
+          "Receptor → Control center → Effector",
+          "Effector → Receptor → Control center",
+          "Control center → Effector → Receptor",
+          "Receptor → Effector → Control center"
+        ],
+        "position": 11,
+        "correct_letter": "A",
+        "correct_option": 0,
+        "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-11"
+      },
+      {
+        "source_question_number": 12,
+        "prompt": "Which part of the nervous system helps coordinate many rapid homeostatic responses?",
+        "options": [
+          "Digestive system",
+          "Skeletal system",
+          "Nervous system",
+          "Integumentary system"
+        ],
+        "position": 12,
+        "correct_letter": "C",
+        "correct_option": 2,
+        "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-12"
+      },
+      {
+        "source_question_number": 13,
+        "prompt": "A person touches a hot surface. Sensory receptors detect the heat, the nervous system processes the information, and muscles move the hand away. Which part of the response acts as the effector?",
+        "options": [
+          "The sensory receptors in the skin",
+          "The muscles that move the hand",
+          "The control center in the nervous system",
+          "The hot surface"
+        ],
+        "position": 13,
+        "correct_letter": "B",
+        "correct_option": 1,
+        "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-13"
+      },
+      {
+        "source_question_number": 14,
+        "prompt": "A student's body temperature rises. The control center receives information from temperature receptors and activates sweat glands. What would most directly happen if the sweat glands could not respond?",
+        "options": [
+          "The receptors would immediately stop detecting temperature.",
+          "The control center would no longer receive information.",
+          "The body would automatically stop producing heat.",
+          "The cooling response would be less effective."
+        ],
+        "position": 14,
+        "correct_letter": "D",
+        "correct_option": 3,
+        "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-14"
+      },
+      {
+        "source_question_number": 15,
+        "prompt": "A person has a damaged sensory pathway that prevents temperature information from reaching the control center. Which statement best explains the possible consequence?",
+        "options": [
+          "The body may fail to coordinate an appropriate temperature-regulating response.",
+          "The effectors will always produce a stronger response.",
+          "The body will automatically maintain a constant temperature.",
+          "The control center will no longer be needed."
+        ],
+        "position": 15,
+        "correct_letter": "A",
+        "correct_option": 0,
+        "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-15"
+      },
+      {
+        "source_question_number": 16,
+        "prompt": "What is a feedback mechanism in the human body?",
+        "options": [
+          "A process that permanently stops all body changes",
+          "A process that only occurs during illness",
+          "A process in which the result of a response influences the ongoing process",
+          "A process that prevents organs from communicating"
+        ],
+        "position": 16,
+        "correct_letter": "C",
+        "correct_option": 2,
+        "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-16"
+      },
+      {
+        "source_question_number": 17,
+        "prompt": "Which feedback mechanism generally counteracts a change and helps restore a regulated condition?",
+        "options": [
+          "Positive feedback",
+          "Negative feedback",
+          "Feedforward inhibition",
+          "External feedback"
+        ],
+        "position": 17,
+        "correct_letter": "B",
+        "correct_option": 1,
+        "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-17"
+      },
+      {
+        "source_question_number": 18,
+        "prompt": "Which feedback mechanism amplifies or strengthens an ongoing change?",
+        "options": [
+          "Negative feedback",
+          "Homeostatic inhibition",
+          "Temperature regulation",
+          "Positive feedback"
+        ],
+        "position": 18,
+        "correct_letter": "D",
+        "correct_option": 3,
+        "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-18"
+      },
+      {
+        "source_question_number": 19,
+        "prompt": "Which of the following is an example of negative feedback?",
+        "options": [
+          "Sweating when body temperature rises",
+          "Stronger uterine contractions during childbirth",
+          "Increasing platelet activation during blood clotting",
+          "Increasing oxytocin release during labor"
+        ],
+        "position": 19,
+        "correct_letter": "A",
+        "correct_option": 0,
+        "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-19"
+      },
+      {
+        "source_question_number": 20,
+        "prompt": "A process begins with a small change. The response increases that change, causing an even stronger response. Which mechanism is most likely involved?",
+        "options": [
+          "Negative feedback",
+          "Homeostatic restoration",
+          "Positive feedback",
+          "Temperature regulation"
+        ],
+        "position": 20,
+        "correct_letter": "C",
+        "correct_option": 2,
+        "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-20"
+      },
+      {
+        "source_question_number": 21,
+        "prompt": "Why are feedback mechanisms important in maintaining homeostasis?",
+        "options": [
+          "They prevent all internal changes from occurring.",
+          "They help regulate body conditions by coordinating responses to changes.",
+          "They make every body response increase continuously.",
+          "They eliminate the need for receptors and effectors."
+        ],
+        "position": 21,
+        "correct_letter": "B",
+        "correct_option": 1,
+        "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-21"
+      },
+      {
+        "source_question_number": 22,
+        "prompt": "A feedback mechanism amplifies a response. Why does this not always lead to an uncontrolled increase in body activity?",
+        "options": [
+          "All positive feedback mechanisms immediately stop after beginning.",
+          "Positive feedback always decreases the original stimulus.",
+          "Positive feedback does not involve changes in body activity.",
+          "Positive feedback commonly operates until a specific event or endpoint stops the process."
+        ],
+        "position": 22,
+        "correct_letter": "D",
+        "correct_option": 3,
+        "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-22"
+      },
+      {
+        "source_question_number": 23,
+        "prompt": "What happens when body temperature rises above its normal range?",
+        "options": [
+          "Sweating increases to help cool the body.",
+          "Shivering increases to produce more heat.",
+          "Sweat production completely stops.",
+          "The body stops regulating temperature."
+        ],
+        "position": 23,
+        "correct_letter": "A",
+        "correct_option": 0,
+        "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-23"
+      },
+      {
+        "source_question_number": 24,
+        "prompt": "Which response helps the body conserve heat when its temperature drops?",
+        "options": [
+          "Increased sweating",
+          "Increased heat loss through the skin",
+          "Shivering and reduced heat loss",
+          "Decreased muscle activity in all circumstances"
+        ],
+        "position": 24,
+        "correct_letter": "C",
+        "correct_option": 2,
+        "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-24"
+      },
+      {
+        "source_question_number": 25,
+        "prompt": "Which part of the brain is primarily responsible for regulating body temperature?",
+        "options": [
+          "Cerebellum",
+          "Hypothalamus",
+          "Medulla oblongata",
+          "Occipital lobe"
+        ],
+        "position": 25,
+        "correct_letter": "B",
+        "correct_option": 1,
+        "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-25"
+      },
+      {
+        "source_question_number": 26,
+        "prompt": "What is the main purpose of sweating during overheating?",
+        "options": [
+          "To increase heat production",
+          "To raise blood glucose",
+          "To increase body temperature",
+          "To promote heat loss through evaporation"
+        ],
+        "position": 26,
+        "correct_letter": "D",
+        "correct_option": 3,
+        "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-26"
+      },
+      {
+        "source_question_number": 27,
+        "prompt": "Which statement correctly describes negative feedback?",
+        "options": [
+          "It produces a response that opposes the original change.",
+          "It always increases the original change.",
+          "It prevents the body from detecting changes.",
+          "It only occurs during childbirth."
+        ],
+        "position": 27,
+        "correct_letter": "A",
+        "correct_option": 0,
+        "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-27"
+      },
+      {
+        "source_question_number": 28,
+        "prompt": "A person's body temperature rises from 37°C to 39°C during physical activity. The body activates sweating and increases blood flow to the skin. Which explanation best describes the response?",
+        "options": [
+          "It amplifies the temperature increase.",
+          "It prevents the body from detecting heat.",
+          "It counteracts the temperature increase and promotes cooling.",
+          "It permanently changes the body's temperature set point."
+        ],
+        "position": 28,
+        "correct_letter": "C",
+        "correct_option": 2,
+        "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-28"
+      },
+      {
+        "source_question_number": 29,
+        "prompt": "A person has a reduced ability to sweat. During hot weather, which problem is most likely to occur?",
+        "options": [
+          "The body will produce no heat.",
+          "The body may have difficulty cooling itself.",
+          "The body will automatically reduce its temperature below normal.",
+          "The person will become unable to detect changes in temperature."
+        ],
+        "position": 29,
+        "correct_letter": "B",
+        "correct_option": 1,
+        "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-29"
+      },
+      {
+        "source_question_number": 30,
+        "prompt": "A student argues that negative feedback always makes a body condition decrease. Which response best evaluates this claim?",
+        "options": [
+          "Correct, because negative feedback always lowers body temperature.",
+          "Correct, because negative feedback only decreases body activity.",
+          "Incorrect, because negative feedback does not regulate body conditions.",
+          "Incorrect, because negative feedback counteracts a change; it may increase or decrease a condition depending on the disturbance."
+        ],
+        "position": 30,
+        "correct_letter": "D",
+        "correct_option": 3,
+        "source_locator": "TOS-TEST-QUESTIONNAIRE-SURVEY-QUESTIONNAIRE-PELIGRO-GROUP.docx#question-30"
+      }
+    ]
+  }
+}

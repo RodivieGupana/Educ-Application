@@ -11,7 +11,7 @@ const db = new pg.Pool({
 const client = await db.connect()
 try {
   await client.query("select pg_advisory_lock(hashtext('scisense-schema-migrations'))")
-  for (const file of ['database/001_initial.sql', 'database/002_scisense.sql']) {
+  for (const file of ['database/001_initial.sql', 'database/002_scisense.sql', 'database/003_assessment_versions.sql']) {
     await client.query(await readFile(file, 'utf8'))
     console.log(`Applied ${file}`)
   }

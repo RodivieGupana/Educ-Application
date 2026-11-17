@@ -155,9 +155,6 @@ async function main() {
     const assessmentEnd = block.lines.findIndex((line, index) => index > assessmentStart && /^(?:Session )?Assessment [Rr]ules$/.test(line))
     sessionQuestions.set(block.session, assessmentStart < 0 ? [] : parseQuestions(block.lines.slice(assessmentStart, assessmentEnd < 0 ? block.lines.length : assessmentEnd), `chunking.docx, Session ${block.session} Assessment`))
   }
-  const postStart = chunking.lines.findIndex(line => line === 'Post-Test Questions')
-  const postEnd = chunking.lines.findIndex((line, index) => index > postStart && line === 'Post-Test App Rules')
-  const postQuestions = parseQuestions(chunking.lines.slice(postStart, postEnd), 'chunking.docx, Overall Post-Test')
   const storyPartCount = storyBlocks.reduce((total, block) => total + block.lines.filter(line => /^Part \d+:/.test(line)).length, 0)
   const storyCheckCount = storyBlocks.reduce((total, block) => {
     const start = block.lines.findIndex(line => /^(?:Final )?Story Check Questions$/.test(line))
@@ -172,11 +169,11 @@ async function main() {
     if (!storyBlocks.some(block => block.session === session) || !chunks.some(block => block.session === session)) throw new Error(`Session ${session} is missing from an official source file.`)
     if (sessionQuestions.get(session)?.length !== 5) throw new Error(`Session ${session} must contain exactly five source assessment questions.`)
   }
-  if (storyPartCount !== 35 || storyCheckCount !== 27 || vocabularyCount !== 42 || audioOutlineCount !== 36 || videoOutlineCount !== 37 || postQuestions.length !== 16) {
-    throw new Error(`Source validation failed. Parsed ${storyPartCount} story parts, ${storyCheckCount} story checks, ${vocabularyCount} vocabulary terms, ${audioOutlineCount} audio outlines, ${videoOutlineCount} video outlines, and ${postQuestions.length} post-test questions.`)
+  if (storyPartCount !== 35 || storyCheckCount !== 27 || vocabularyCount !== 42 || audioOutlineCount !== 36 || videoOutlineCount !== 37) {
+    throw new Error(`Source validation failed. Parsed ${storyPartCount} story parts, ${storyCheckCount} story checks, ${vocabularyCount} vocabulary terms, ${audioOutlineCount} audio outlines, and ${videoOutlineCount} video outlines.`)
   }
 
-  const sourceSummary = { sessions: 8, storyParts: storyPartCount, storyChecks: storyCheckCount, vocabularyTerms: vocabularyCount, audioOutlines: audioOutlineCount, videoOutlines: videoOutlineCount, sessionQuestions: 40, postTestQuestions: postQuestions.length }
+  const sourceSummary = { sessions: 8, storyParts: storyPartCount, storyChecks: storyCheckCount, vocabularyTerms: vocabularyCount, audioOutlines: audioOutlineCount, videoOutlines: videoOutlineCount, sessionQuestions: 40 }
   if (dryRun) {
     console.log('Source validation passed. No database changes were made.', sourceSummary)
     await db.end()
@@ -234,15 +231,6 @@ async function main() {
       if (questionImport.skipped) skippedAssessments.push(block.session)
     }
 
-    await client.query(`insert into assessments(kind,title,status,content_version_id)
-      select 'pretest','Overall Pre-Test','draft',$1 where not exists
-      (select 1 from assessments where kind='pretest' and session_id is null and content_version_id=$1)`, [versionId])
-    await client.query(`insert into assessments(kind,title,status,content_version_id)
-      select 'posttest','Overall Post-Test','draft',$1 where not exists
-      (select 1 from assessments where kind='posttest' and session_id is null and content_version_id=$1)`, [versionId])
-    const post = await client.query<{ id: string }>(`select id from assessments where kind='posttest' and session_id is null and content_version_id=$1 order by created_at limit 1`, [versionId])
-    const postImport = await upsertDraftQuestions(client, post.rows[0].id, postQuestions)
-
     const verification = await client.query<{ session_number: number; read_parts: number; assessment_items: number }>(`select s.session_number,
       count(distinct lp.id) filter(where lp.mode='A')::int read_parts,
       count(distinct q.id)::int assessment_items
@@ -255,7 +243,7 @@ async function main() {
     if (invalid.length) throw new Error(`Post-import verification failed for session(s): ${invalid.map(row => row.session_number).join(', ')}.`)
 
     await client.query('commit')
-    console.log('Safe content import completed.', { ...sourceSummary, skippedSessionAssessments: skippedAssessments, postTestSkipped: postImport.skipped })
+    console.log('Safe session-content import completed.', { ...sourceSummary, skippedSessionAssessments: skippedAssessments })
   } catch (error) { await client.query('rollback'); throw error }
   finally { client.release(); await db.end() }
 }

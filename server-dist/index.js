@@ -160,13 +160,22 @@ app.get('/api/student/dashboard', requireRole('student'), async (_request, respo
     try {
         const studentId = response.locals.user.sub;
         const profile = await db.query(`select ${profileColumns} from users where id=$1`, [studentId]);
-        const assessmentState = await db.query(`select a.id,a.kind,a.status,count(q.id)::int as item_count,
+        const assessmentState = await db.query(`with kinds(kind) as (values ('pretest'::assessment_kind),('posttest'::assessment_kind))
+      select a.id,a.kind,a.status,count(q.id)::int as item_count,
       count(q.id) filter(where q.correct_option is null)::int as missing_keys,
       exists(select 1 from assessment_attempts aa where aa.assessment_id=a.id and aa.student_id=$1 and aa.official and aa.submitted_at is not null) as completed,
       (select aa.score from assessment_attempts aa where aa.assessment_id=a.id and aa.student_id=$1 and aa.official and aa.submitted_at is not null) as score,
       (select aa.total_items from assessment_attempts aa where aa.assessment_id=a.id and aa.student_id=$1 and aa.official and aa.submitted_at is not null) as total_items,
       (select aa.percentage from assessment_attempts aa where aa.assessment_id=a.id and aa.student_id=$1 and aa.official and aa.submitted_at is not null) as percentage
-      from assessments a left join assessment_questions q on q.assessment_id=a.id where a.kind in ('pretest','posttest')
+      from kinds join lateral (
+        select candidate.* from assessments candidate
+        where candidate.kind=kinds.kind and candidate.session_id is null and (
+          (candidate.active_for_students and candidate.status='published') or
+          exists(select 1 from assessment_attempts prior where prior.assessment_id=candidate.id and prior.student_id=$1 and prior.official and prior.submitted_at is not null)
+        )
+        order by exists(select 1 from assessment_attempts prior where prior.assessment_id=candidate.id and prior.student_id=$1 and prior.official and prior.submitted_at is not null) desc,
+          candidate.active_for_students desc,candidate.created_at desc limit 1
+      ) a on true left join assessment_questions q on q.assessment_id=a.id
       group by a.id,a.kind,a.status order by a.kind`, [studentId]);
         const sessions = await db.query(`select s.id,s.session_number,s.title,s.objective,s.status,
       coalesce(sp.status,'not_started') as progress_status,sp.last_part_number,sp.completed_at,
@@ -187,9 +196,14 @@ app.get('/api/student/dashboard', requireRole('student'), async (_request, respo
 app.get('/api/student/results', requireRole('student'), async (_request, response, next) => {
     try {
         const studentId = response.locals.user.sub;
-        const overall = await db.query(`select a.kind,aa.score,aa.total_items,aa.percentage,aa.submitted_at from assessments a
-      left join assessment_attempts aa on aa.assessment_id=a.id and aa.student_id=$1 and aa.official
-      where a.kind in('pretest','posttest') order by a.kind`, [studentId]);
+        const overall = await db.query(`with kinds(kind) as (values ('pretest'::assessment_kind),('posttest'::assessment_kind))
+      select kinds.kind,attempt.score,attempt.total_items,attempt.percentage,attempt.submitted_at
+      from kinds left join lateral (
+        select aa.score,aa.total_items,aa.percentage,aa.submitted_at
+        from assessment_attempts aa join assessments a on a.id=aa.assessment_id
+        where aa.student_id=$1 and aa.official and aa.submitted_at is not null and a.kind=kinds.kind
+        order by aa.submitted_at desc limit 1
+      ) attempt on true order by kinds.kind`, [studentId]);
         const sessions = await db.query(`select s.session_number,s.title,aa.score,aa.total_items,aa.percentage,aa.submitted_at
       from learning_sessions s left join assessments a on a.session_id=s.id and a.kind='session'
       left join assessment_attempts aa on aa.assessment_id=a.id and aa.student_id=$1 and aa.official
@@ -280,6 +294,14 @@ app.get('/api/student/assessments/:id', requireRole('student'), async (request, 
         const item = assessment.rows[0];
         if (!item || item.status !== 'published')
             return response.status(409).json({ message: 'This assessment is not available yet.' });
+        if (item.kind === 'pretest' || item.kind === 'posttest') {
+            const historical = await db.query(`select aa.assessment_id from assessment_attempts aa join assessments a on a.id=aa.assessment_id
+        where aa.student_id=$1 and aa.official and aa.submitted_at is not null and a.kind=$2
+        order by aa.submitted_at desc limit 1`, [studentId, item.kind]);
+            if (historical.rows[0] ? historical.rows[0].assessment_id !== item.id : !item.active_for_students) {
+                return response.status(409).json({ message: 'This assessment version is not assigned to your learning record.' });
+            }
+        }
         if (item.kind === 'pretest') {
             const mode = await db.query('select learning_mode from users where id=$1', [studentId]);
             if (!mode.rows[0]?.learning_mode)
@@ -322,6 +344,15 @@ app.post('/api/student/assessments/:id/submit', requireRole('student'), async (r
             await client.query('rollback');
             return response.status(409).json({ message: 'This assessment is not available.' });
         }
+        if (item.kind === 'pretest' || item.kind === 'posttest') {
+            const historical = await client.query(`select aa.assessment_id from assessment_attempts aa join assessments a on a.id=aa.assessment_id
+        where aa.student_id=$1 and aa.official and aa.submitted_at is not null and a.kind=$2
+        order by aa.submitted_at desc limit 1`, [studentId, item.kind]);
+            if (historical.rows[0] ? historical.rows[0].assessment_id !== item.id : !item.active_for_students) {
+                await client.query('rollback');
+                return response.status(409).json({ message: 'This assessment version is not assigned to your learning record.' });
+            }
+        }
         if (item.kind === 'pretest') {
             const mode = await client.query('select learning_mode from users where id=$1', [studentId]);
             if (!mode.rows[0]?.learning_mode) {
@@ -355,7 +386,10 @@ app.post('/api/student/assessments/:id/submit', requireRole('student'), async (r
                 return response.status(403).json({ message: 'Complete Session 8 first.' });
             }
         }
-        const previous = await client.query('select 1 from assessment_attempts where student_id=$1 and assessment_id=$2 and official', [studentId, item.id]);
+        const previous = item.kind === 'pretest' || item.kind === 'posttest'
+            ? await client.query(`select 1 from assessment_attempts aa join assessments a on a.id=aa.assessment_id
+          where aa.student_id=$1 and aa.official and a.kind=$2 limit 1`, [studentId, item.kind])
+            : await client.query('select 1 from assessment_attempts where student_id=$1 and assessment_id=$2 and official', [studentId, item.id]);
         if (previous.rowCount) {
             await client.query('rollback');
             return response.status(409).json({ message: 'Your official attempt has already been submitted.' });
@@ -404,10 +438,10 @@ app.get('/api/teacher/students', requireRole('teacher'), async (_request, respon
 app.get('/api/teacher/export.csv', requireRole('teacher'), async (_request, response, next) => {
     try {
         const result = await db.query(`select u.research_id,u.learning_mode,u.grade_level,u.section,
-      (select aa.score from assessment_attempts aa join assessments a on a.id=aa.assessment_id where aa.student_id=u.id and aa.official and a.kind='pretest') as pretest_score,
-      (select aa.percentage from assessment_attempts aa join assessments a on a.id=aa.assessment_id where aa.student_id=u.id and aa.official and a.kind='pretest') as pretest_percent,
-      (select aa.score from assessment_attempts aa join assessments a on a.id=aa.assessment_id where aa.student_id=u.id and aa.official and a.kind='posttest') as posttest_score,
-      (select aa.percentage from assessment_attempts aa join assessments a on a.id=aa.assessment_id where aa.student_id=u.id and aa.official and a.kind='posttest') as posttest_percent,
+      (select aa.score from assessment_attempts aa join assessments a on a.id=aa.assessment_id where aa.student_id=u.id and aa.official and aa.submitted_at is not null and a.kind='pretest' order by aa.submitted_at desc limit 1) as pretest_score,
+      (select aa.percentage from assessment_attempts aa join assessments a on a.id=aa.assessment_id where aa.student_id=u.id and aa.official and aa.submitted_at is not null and a.kind='pretest' order by aa.submitted_at desc limit 1) as pretest_percent,
+      (select aa.score from assessment_attempts aa join assessments a on a.id=aa.assessment_id where aa.student_id=u.id and aa.official and aa.submitted_at is not null and a.kind='posttest' order by aa.submitted_at desc limit 1) as posttest_score,
+      (select aa.percentage from assessment_attempts aa join assessments a on a.id=aa.assessment_id where aa.student_id=u.id and aa.official and aa.submitted_at is not null and a.kind='posttest' order by aa.submitted_at desc limit 1) as posttest_percent,
       count(sp.session_id) filter(where sp.status='completed')::int as sessions_completed
       from users u left join session_progress sp on sp.student_id=u.id where u.role='student' group by u.id order by u.research_id`);
         const columns = ['research_id', 'learning_mode', 'grade_level', 'section', 'sessions_completed', 'pretest_score', 'pretest_percent', 'posttest_score', 'posttest_percent'];
@@ -462,7 +496,17 @@ app.get('/api/teacher/content-readiness', requireRole('teacher'), async (_reques
       left join lateral (select candidate.id from assessments candidate where candidate.session_id=s.id and candidate.kind='session' order by candidate.created_at desc limit 1) a on true
       left join assessment_questions q on q.assessment_id=a.id
       group by s.id,a.id order by s.session_number`);
-        const overall = await db.query(`select a.id,a.kind,a.status,count(q.id)::int item_count,count(q.id) filter(where q.correct_option is null)::int missing_keys from assessments a left join assessment_questions q on q.assessment_id=a.id where a.kind in('pretest','posttest') group by a.id order by a.kind`);
+        const overall = await db.query(`select a.id,a.kind,a.status,a.active_for_students,a.created_at,
+      cv.source_version,cv.source_name,count(distinct q.id)::int item_count,
+      count(distinct q.id) filter(where q.correct_option is null)::int missing_keys,
+      count(distinct aa.id) filter(where aa.official)::int official_attempts
+      from assessments a
+      left join content_versions cv on cv.id=a.content_version_id
+      left join assessment_questions q on q.assessment_id=a.id
+      left join assessment_attempts aa on aa.assessment_id=a.id
+      where a.kind in('pretest','posttest')
+      group by a.id,cv.source_version,cv.source_name
+      order by a.kind,a.created_at desc`);
         response.json({ sessions: sessions.rows, overall: overall.rows });
     }
     catch (error) {
@@ -574,10 +618,13 @@ app.post('/api/teacher/media/:id/caption', requireRole('teacher'), upload.single
 });
 app.get('/api/teacher/assessments/:id', requireRole('teacher'), async (request, response, next) => {
     try {
-        const assessment = await db.query('select id,kind,title,status,session_id from assessments where id=$1', [request.params.id]);
+        const assessment = await db.query(`select a.id,a.kind,a.title,a.status,a.session_id,a.active_for_students,
+      cv.source_name,cv.source_version,
+      (cv.source_name='SCISENSE Science 10 official overall instruments') as official_source
+      from assessments a left join content_versions cv on cv.id=a.content_version_id where a.id=$1`, [request.params.id]);
         if (!assessment.rows[0])
             return response.status(404).json({ message: 'Assessment not found.' });
-        const questions = await db.query('select id,position,prompt,options,correct_option,explanation,source_locator from assessment_questions where assessment_id=$1 order by position', [request.params.id]);
+        const questions = await db.query('select id,position,source_question_number,prompt,options,correct_option,explanation,source_locator from assessment_questions where assessment_id=$1 order by position', [request.params.id]);
         response.json({ assessment: assessment.rows[0], questions: questions.rows });
     }
     catch (error) {
@@ -589,10 +636,15 @@ app.put('/api/teacher/assessments/:id/questions', requireRole('teacher'), async 
     try {
         const input = z.object({ questions: z.array(z.object({ prompt: z.string().trim().min(1), options: z.array(z.string().trim().min(1)).length(4), correctOption: z.number().int().min(0).max(3), explanation: z.string().trim().optional() })).min(1).max(40) }).parse(request.body);
         await client.query('begin');
-        const assessment = await client.query('select id,kind,status from assessments where id=$1 for update', [request.params.id]);
+        const assessment = await client.query(`select a.id,a.kind,a.status,cv.source_name
+      from assessments a left join content_versions cv on cv.id=a.content_version_id where a.id=$1 for update of a`, [request.params.id]);
         if (!assessment.rows[0]) {
             await client.query('rollback');
             return response.status(404).json({ message: 'Assessment not found.' });
+        }
+        if (assessment.rows[0].source_name === 'SCISENSE Science 10 official overall instruments') {
+            await client.query('rollback');
+            return response.status(409).json({ message: 'Official source instruments cannot be replaced through browser upload. Review and publish the versioned import instead.' });
         }
         const attempts = await client.query('select 1 from assessment_attempts where assessment_id=$1 and official limit 1', [request.params.id]);
         if (attempts.rowCount) {
@@ -620,6 +672,13 @@ app.put('/api/teacher/assessments/:id/questions', requireRole('teacher'), async 
 app.patch('/api/teacher/questions/:id/key', requireRole('teacher'), async (request, response, next) => {
     try {
         const input = z.object({ correctOption: z.number().int().min(0).max(3), explanation: z.string().trim().optional() }).parse(request.body);
+        const question = await db.query(`select q.correct_option,cv.source_name from assessment_questions q
+      join assessments a on a.id=q.assessment_id left join content_versions cv on cv.id=a.content_version_id where q.id=$1`, [request.params.id]);
+        if (!question.rows[0])
+            return response.status(404).json({ message: 'Question not found.' });
+        if (question.rows[0].source_name === 'SCISENSE Science 10 official overall instruments' && question.rows[0].correct_option !== input.correctOption) {
+            return response.status(409).json({ message: 'The verified official answer key cannot be changed. Correct the versioned source package and import a new version if the source itself is revised.' });
+        }
         const locked = await db.query(`select 1 from assessment_questions q join assessment_attempts aa on aa.assessment_id=q.assessment_id where q.id=$1 and aa.official limit 1`, [request.params.id]);
         if (locked.rowCount)
             return response.status(409).json({ message: 'Official attempts exist, so this answer key cannot be changed.' });
@@ -633,20 +692,48 @@ app.patch('/api/teacher/questions/:id/key', requireRole('teacher'), async (reque
     }
 });
 app.post('/api/teacher/assessments/:id/publish', requireRole('teacher'), async (request, response, next) => {
+    const client = await db.connect();
     try {
-        const result = await db.query(`select a.id,a.kind,a.session_id,count(q.id)::int item_count,count(q.id) filter(where q.correct_option is null)::int missing_keys
-      from assessments a left join assessment_questions q on q.assessment_id=a.id where a.id=$1 group by a.id`, [request.params.id]);
-        const assessment = result.rows[0];
-        if (!assessment)
+        await client.query('begin');
+        const record = await client.query('select id,kind,session_id,status,active_for_students from assessments where id=$1 for update', [request.params.id]);
+        const assessment = record.rows[0];
+        if (!assessment) {
+            await client.query('rollback');
             return response.status(404).json({ message: 'Assessment not found.' });
-        const required = assessment.kind === 'session' ? 5 : 16;
-        if (assessment.item_count !== required || assessment.missing_keys)
+        }
+        const readiness = await client.query(`select count(*)::int item_count,count(*) filter(where correct_option is null)::int missing_keys
+      from assessment_questions where assessment_id=$1`, [assessment.id]);
+        const required = assessment.kind === 'session' ? 5 : 30;
+        if (readiness.rows[0].item_count !== required || readiness.rows[0].missing_keys) {
+            await client.query('rollback');
             return response.status(409).json({ message: `Publishing requires exactly ${required} items and a reviewed answer key for every item.` });
-        await db.query("update assessments set status='published',approved_by=$1,approved_at=now() where id=$2", [response.locals.user.sub, assessment.id]);
-        response.json({ ok: true });
+        }
+        if (assessment.kind === 'session') {
+            await client.query("update assessments set status='published',approved_by=$1,approved_at=now() where id=$2", [response.locals.user.sub, assessment.id]);
+        }
+        else {
+            const candidateAttempts = await client.query('select count(*)::int count from assessment_attempts where assessment_id=$1 and official', [assessment.id]);
+            if (Number(candidateAttempts.rows[0].count) > 0 && !assessment.active_for_students) {
+                await client.query('rollback');
+                return response.status(409).json({ message: 'A historical overall-instrument version with official attempts cannot be reactivated.' });
+            }
+            await client.query('select id from assessments where kind=$1 and session_id is null for update', [assessment.kind]);
+            const replaced = await client.query(`select count(aa.id)::int official_attempts from assessments active
+        left join assessment_attempts aa on aa.assessment_id=active.id and aa.official
+        where active.kind=$1 and active.session_id is null and active.active_for_students`, [assessment.kind]);
+            await client.query('update assessments set active_for_students=false where kind=$1 and session_id is null and active_for_students', [assessment.kind]);
+            await client.query("update assessments set status='published',active_for_students=true,approved_by=$1,approved_at=now() where id=$2", [response.locals.user.sub, assessment.id]);
+            response.locals.replacedOfficialAttempts = Number(replaced.rows[0].official_attempts);
+        }
+        await client.query('commit');
+        response.json({ ok: true, activeForStudents: assessment.kind === 'session' ? undefined : true, preservedHistoricalAttempts: response.locals.replacedOfficialAttempts ?? 0 });
     }
     catch (error) {
+        await client.query('rollback');
         next(error);
+    }
+    finally {
+        client.release();
     }
 });
 app.post('/api/teacher/sessions/:number/publish', requireRole('teacher'), async (request, response, next) => {

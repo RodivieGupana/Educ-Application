@@ -31,7 +31,7 @@ try {
   await admin.query(`create database "${testDatabase}"`)
   const testDb = new pg.Pool({ connectionString: testUrl.toString() })
   try {
-    for (const file of ['database/001_initial.sql', 'database/002_scisense.sql']) await testDb.query(await readFile(file, 'utf8'))
+    for (const file of ['database/001_initial.sql', 'database/002_scisense.sql', 'database/003_assessment_versions.sql']) await testDb.query(await readFile(file, 'utf8'))
   } finally {
     await testDb.end()
   }
