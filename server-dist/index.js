@@ -10,6 +10,7 @@ import jwt from 'jsonwebtoken';
 import multer from 'multer';
 import { z } from 'zod';
 import { db } from './db.js';
+import { assertRequiredSchema } from './schema.js';
 const roleSchema = z.enum(['student', 'teacher']);
 const sessionTokenSchema = z.object({ sub: z.string().uuid(), role: roleSchema });
 const uuidParamSchema = z.string().uuid();
@@ -781,4 +782,5 @@ app.use((error, _request, response, _next) => {
     console.error(error);
     response.status(500).json({ message: 'The server encountered an error.' });
 });
+await assertRequiredSchema(db);
 app.listen(port, '0.0.0.0', () => console.log(`SCISENSE server listening on 0.0.0.0:${port} (${production ? 'production' : 'development'})`));

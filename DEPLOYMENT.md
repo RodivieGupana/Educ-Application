@@ -67,6 +67,8 @@ Every deploy runs only the idempotent schema migrations:
 npm run render:release
 ```
 
+The release command now applies migrations and immediately runs a read-only schema check. For the versioned overall assessments it must report `assessments.active_for_students`, `assessment_questions.source_question_number`, and the `one_active_overall_assessment_per_kind` index. If Render logs `column a.active_for_students does not exist`, the Web Service is connected to a database where `database/003_assessment_versions.sql` has not run; `a` is the `assessments` table alias.
+
 This preserves existing users, attempts, progress, approvals, and assessment records. Research-document import remains a deliberate Render Shell operation rather than a schema migration.
 
 The migrations create the eight session shells but do not parse binary DOCX content. Before importing into a database that already has users, open the Render PostgreSQL **Recovery** page, choose **Create export**, wait for it to finish, and download the backup. Paid Render PostgreSQL also provides point-in-time recovery.
@@ -145,6 +147,8 @@ Local verification before pushing:
 npm run lint
 npm run build
 npm run test:pwa
+npm run db:schema-check
+npm run test:schema-migration
 ```
 
 The repository also includes `npm run test:production`, which checks a running production build at `SMOKE_BASE_URL` (default `http://localhost:3100`). It creates and removes an isolated temporary student record while testing database access, login, secure cookies, SPA fallback, and PWA files.

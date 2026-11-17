@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BookOpenCheck, CheckCircle2, Eye, FileWarning, LoaderCircle, Radio, Users } from 'lucide-react'
 import { DashboardShell } from '../components/DashboardShell'
 import { request } from '../lib/api'
 import { isUuid } from '../lib/identifiers'
+import { groupOverallVersions } from '../lib/overallVersions'
 
 interface Student {
   id: string
@@ -49,6 +50,7 @@ export function TeacherDashboard() {
   const [overall, setOverall] = useState<Overall[]>([])
   const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState('')
+  const overallVersions = useMemo(() => groupOverallVersions(overall), [overall])
 
   const load = () => Promise.all([
     request<{ students: Student[] }>('/teacher/students'),
@@ -130,16 +132,16 @@ export function TeacherDashboard() {
 
     <section className="mt-8">
       <h2 className="text-2xl">Overall instruments</h2>
+      <p className="mt-1 text-sm text-slate-500">The newest intended 30-item version of each instrument is shown here.</p>
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
-        {overall.map(item => <article key={item.id} className="rounded-2xl bg-white p-5 shadow-card">
-          <div className="flex items-start justify-between gap-3"><div><h3 className="font-sans text-lg font-bold">{item.kind === 'pretest' ? 'Overall Pre-Test' : 'Overall Post-Test'}</h3><p className="mt-1 text-xs text-slate-400">{item.source_version ?? 'Legacy version'}</p></div><Status status={item.status}/></div>
-          <p className="mt-3 text-sm text-slate-500">{item.item_count}/30 items · {item.missing_keys} missing keys</p>
-          <div className="mt-3 flex flex-wrap gap-2 text-xs font-bold"><span className={`rounded-full px-2.5 py-1 ${item.active_for_students ? 'bg-emerald-100 text-emerald-700' : item.status === 'draft' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600'}`}>{item.active_for_students ? 'Active for students' : item.status === 'draft' ? 'Draft version' : 'Historical version'}</span><span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-600">{item.official_attempts} official attempts</span></div>
-          {isUuid(item.id)
-            ? <Link to={`/teacher/assessment/${item.id}`} className="mt-4 inline-flex rounded-lg bg-teal-50 px-4 py-2 text-sm font-bold text-leaf">Manage instrument</Link>
-            : <p className="mt-4 text-sm font-semibold text-amber-800">Instrument record is unavailable.</p>}
-        </article>)}
+        {overallVersions.current.map(item => <OverallInstrumentCard key={item.id} item={item}/>)}
       </div>
+      {overallVersions.previous.length > 0 && <details className="mt-4 rounded-2xl border border-slate-200 bg-white shadow-card">
+        <summary className="cursor-pointer list-none px-5 py-4 font-bold text-navy marker:hidden">View Previous Versions <span className="ml-2 rounded-full bg-slate-100 px-2 py-1 text-xs text-slate-600">{overallVersions.previous.length}</span></summary>
+        <div className="grid gap-4 border-t border-slate-100 p-4 sm:grid-cols-2">
+          {overallVersions.previous.map(item => <OverallInstrumentCard key={item.id} item={item} historical/>)}
+        </div>
+      </details>}
     </section>
 
     <section className="mt-8">
@@ -174,6 +176,18 @@ function Stat({ icon: Icon, label, value }: { icon: typeof Users; label: string;
 
 function Status({ status }: { status: string }) {
   return <span className={`rounded-full px-3 py-1 text-xs font-bold ${status === 'published' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}`}>{status}</span>
+}
+
+function OverallInstrumentCard({ item, historical = false }: { item: Overall; historical?: boolean }) {
+  const versionLabel = item.active_for_students ? 'Active for students' : historical ? 'Previous version' : item.status === 'draft' ? 'Draft version' : 'Current selection'
+  return <article className={`rounded-2xl bg-white p-5 ${historical ? 'border border-slate-200' : 'shadow-card'}`}>
+    <div className="flex items-start justify-between gap-3"><div><h3 className="font-sans text-lg font-bold">{item.kind === 'pretest' ? 'Overall Pre-Test' : 'Overall Post-Test'}</h3><p className="mt-1 break-all text-xs text-slate-400">{item.source_version ?? 'Legacy version'}</p></div><Status status={item.status}/></div>
+    <p className="mt-3 text-sm text-slate-500">{item.item_count}/30 items · {item.missing_keys} missing keys</p>
+    <div className="mt-3 flex flex-wrap gap-2 text-xs font-bold"><span className={`rounded-full px-2.5 py-1 ${item.active_for_students ? 'bg-emerald-100 text-emerald-700' : item.status === 'draft' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600'}`}>{versionLabel}</span><span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-600">{item.official_attempts} official attempts</span></div>
+    {isUuid(item.id)
+      ? <Link to={`/teacher/assessment/${item.id}`} className="mt-4 inline-flex rounded-lg bg-teal-50 px-4 py-2 text-sm font-bold text-leaf">{historical ? 'Open version' : 'Manage instrument'}</Link>
+      : <p className="mt-4 text-sm font-semibold text-amber-800">Instrument record is unavailable.</p>}
+  </article>
 }
 
 function Readiness({ label, value, ready }: { label: string; value: string; ready: boolean }) {

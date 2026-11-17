@@ -63,6 +63,7 @@ npm run content:audit
 npm run assessments:validate
 npm run assessments:import
 npm run assessments:audit
+npm run db:schema-check
 ```
 
 Always run `assessments:validate` first. The import remains Draft until an authorized teacher reviews and publishes each instrument from the Teacher Dashboard.
@@ -117,6 +118,7 @@ npm run test:pwa
 npm run content:audit
 npm run assessments:validate
 npm run assessments:audit
+npm run db:schema-check
 ```
 
 The API health endpoint is `GET /api/health`.
