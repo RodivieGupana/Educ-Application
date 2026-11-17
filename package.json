@@ -25,6 +25,7 @@
     "test:overall-import": "tsx scripts/test-overall-assessment-import.ts",
     "test:schema-migration": "tsx scripts/test-schema-migration.ts",
     "test:overall-presentation": "tsx scripts/test-overall-presentation.ts",
+    "test:assessment-submit": "tsx scripts/test-assessment-submission.ts",
     "test:preview": "tsx scripts/test-teacher-preview.ts",
     "pwa:assets": "pwa-assets-generator",
     "test:pwa": "node scripts/audit-pwa.mjs",

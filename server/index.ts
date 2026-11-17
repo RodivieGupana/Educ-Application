@@ -302,7 +302,11 @@ app.post('/api/student/assessments/:id/submit', requireRole('student'), async (r
     const input = z.object({ answers: z.array(z.object({ questionId: z.string().uuid(), selectedOption: z.number().int().min(0).max(3) })) }).parse(request.body)
     const studentId = response.locals.user.sub
     await client.query('begin')
-    const assessment = await client.query(`select a.*,s.session_number from assessments a left join learning_sessions s on s.id=a.session_id where a.id=$1 and a.status='published' for update`, [request.params.id])
+    const studentLock = await client.query("select id from users where id=$1 and role='student' for update", [studentId])
+    if (!studentLock.rowCount) { await client.query('rollback'); return response.status(401).json({ message: 'Account no longer exists.' }) }
+    const assessment = await client.query(`select a.*,s.session_number
+      from assessments a left join learning_sessions s on s.id=a.session_id
+      where a.id=$1 and a.status='published' for share of a`, [request.params.id])
     const item = assessment.rows[0]
     if (!item) { await client.query('rollback'); return response.status(409).json({ message: 'This assessment is not available.' }) }
     if (item.kind === 'pretest' || item.kind === 'posttest') {
@@ -337,7 +341,7 @@ app.post('/api/student/assessments/:id/submit', requireRole('student'), async (r
           where aa.student_id=$1 and aa.official and a.kind=$2 limit 1`, [studentId, item.kind])
       : await client.query('select 1 from assessment_attempts where student_id=$1 and assessment_id=$2 and official', [studentId, item.id])
     if (previous.rowCount) { await client.query('rollback'); return response.status(409).json({ message: 'Your official attempt has already been submitted.' }) }
-    const questions = await client.query('select id,correct_option from assessment_questions where assessment_id=$1 order by position', [item.id])
+    const questions = await client.query('select id,correct_option from assessment_questions where assessment_id=$1 order by position for share', [item.id])
     if (!questions.rowCount || questions.rows.some(question => question.correct_option === null) || input.answers.length !== questions.rowCount) { await client.query('rollback'); return response.status(409).json({ message: 'This assessment is incomplete or still awaiting teacher approval.' }) }
     const selected = new Map(input.answers.map(answer => [answer.questionId, answer.selectedOption]))
     if (questions.rows.some(question => !selected.has(question.id))) { await client.query('rollback'); return response.status(400).json({ message: 'Every question must be answered.' }) }
