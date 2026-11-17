@@ -1,14 +1,84 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;500;600;700;800&family=Poppins:wght@600;700;800&display=swap');
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-:root { font-family: 'DM Sans', sans-serif; color: #15323a; background: #fbfaf3; font-synthesis: none; }
+:root {
+  font-family: 'Nunito Sans', system-ui, sans-serif;
+  color: #142d4e;
+  background: #f6fafb;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
 * { box-sizing: border-box; }
-body { margin: 0; min-width: 320px; min-height: 100vh; }
-h1, h2, h3 { font-family: 'Fraunces', serif; }
-button, input, select { font: inherit; }
-:focus-visible { outline: 3px solid #fbbf24; outline-offset: 2px; }
-.field { @apply w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-ink shadow-sm transition focus:border-leaf focus:ring-2 focus:ring-teal-100; }
-.label { @apply mb-1.5 block text-sm font-semibold text-slate-700; }
-.primary { @apply flex w-full items-center justify-center gap-2 rounded-xl bg-leaf px-5 py-3 font-bold text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  overflow-x: hidden;
+  background:
+    radial-gradient(circle at 5% 0%, rgba(56, 189, 248, .1), transparent 25rem),
+    radial-gradient(circle at 95% 12%, rgba(139, 92, 246, .08), transparent 24rem),
+    #f6fafb;
+}
+h1, h2, h3 { font-family: 'Poppins', system-ui, sans-serif; letter-spacing: -.025em; }
+button, input, select, textarea { font: inherit; }
+button, a { -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 3px solid #fbbf24; outline-offset: 3px; }
+::selection { color: #142d4e; background: #fde68a; }
+
+@layer components {
+  .field { @apply w-full rounded-2xl border border-slate-200 bg-white px-4 py-3.5 text-navy shadow-sm transition focus:border-science focus:ring-4 focus:ring-teal-100; }
+  .label { @apply mb-1.5 block text-sm font-bold text-slate-700; }
+  .primary { @apply inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-science px-5 py-3 font-extrabold text-white shadow-lg shadow-teal-700/15 transition duration-200 hover:-translate-y-0.5 hover:bg-teal-700 active:translate-y-0 active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0; }
+  .secondary { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 font-bold text-navy transition duration-200 hover:-translate-y-0.5 hover:border-teal-200 hover:bg-teal-50 active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-40; }
+  .student-card { @apply rounded-[1.5rem] border border-white/80 bg-white shadow-student transition duration-300 hover:-translate-y-1 hover:shadow-student-hover; }
+  .eyebrow { @apply text-xs font-extrabold uppercase tracking-[.18em] text-science; }
+  .progress-track { @apply h-2.5 overflow-hidden rounded-full bg-slate-100; }
+  .progress-value { @apply h-full origin-left rounded-full bg-gradient-to-r from-science to-sky transition-[width] duration-700 ease-out; }
+  .icon-button { @apply inline-grid min-h-11 min-w-11 place-items-center rounded-xl transition hover:bg-slate-100 active:scale-95; }
+  .page-enter { animation: fade-up .42s ease-out both; }
+  .stagger-card { animation: fade-up .45s ease-out both; }
+  .science-grid {
+    background-image:
+      linear-gradient(rgba(255,255,255,.055) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.055) 1px, transparent 1px);
+    background-size: 28px 28px;
+  }
+}
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes float-soft {
+  0%, 100% { transform: translateY(0) rotate(-2deg); }
+  50% { transform: translateY(-8px) rotate(2deg); }
+}
+
+@keyframes orbit {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes pop-in {
+  0% { opacity: 0; transform: scale(.86); }
+  65% { transform: scale(1.04); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+.float-soft { animation: float-soft 5s ease-in-out infinite; }
+.orbit-slow { animation: orbit 18s linear infinite; }
+.pop-in { animation: pop-in .45s ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
+}

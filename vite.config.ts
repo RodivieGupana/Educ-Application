@@ -23,8 +23,8 @@ export default defineConfig({
         start_url: '/',
         scope: '/',
         display: 'standalone',
-        background_color: '#fbfaf3',
-        theme_color: '#0f766e',
+        background_color: '#f4fbfb',
+        theme_color: '#0d9488',
         orientation: 'portrait-primary',
         categories: ['education'],
         icons: [
