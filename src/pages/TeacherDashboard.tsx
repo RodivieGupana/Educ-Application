@@ -146,6 +146,7 @@ export function TeacherDashboard() {
 
     <section className="mt-8">
       <h2 className="text-2xl">Session readiness</h2>
+      <p className="mt-1 text-sm text-slate-500">To publish a session, publish its assessment and prepare one complete learning mode. Audio and video become available as you publish each recording.</p>
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         {sessions.map(session => <article key={session.id} className="rounded-2xl bg-white p-5 shadow-card">
           <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-widest text-leaf">Session {session.session_number}</p><h3 className="mt-1 font-sans text-lg font-bold">{session.title}</h3></div><Status status={session.status}/></div>

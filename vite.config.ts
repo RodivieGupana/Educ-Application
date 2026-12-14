@@ -35,5 +35,5 @@ export default defineConfig({
       }
     })
   ],
-  server: { proxy: { '/api': 'http://localhost:3001' } }
+  server: { proxy: { '/api': 'http://localhost:3001', '/media': 'http://localhost:3001' } }
 })

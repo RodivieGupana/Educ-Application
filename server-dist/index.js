@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import bcrypt from 'bcryptjs';
 import cookieParser from 'cookie-parser';
@@ -46,7 +47,6 @@ app.use('/api', (_request, response, next) => {
     response.setHeader('Cache-Control', 'no-store');
     next();
 });
-app.use('/media', express.static(mediaRoot, { fallthrough: false, maxAge: production ? '1d' : 0 }));
 app.param('id', (request, response, next, value) => {
     const parsed = uuidParamSchema.safeParse(value);
     if (!parsed.success)
@@ -92,17 +92,121 @@ function requireRole(role) {
         }
     });
 }
-async function studentCanOpenSession(studentId, sessionNumber) {
-    const pretest = await db.query(`select 1 from assessment_attempts aa join assessments a on a.id=aa.assessment_id
-    where aa.student_id=$1 and aa.official and aa.submitted_at is not null and a.kind='pretest'`, [studentId]);
-    if (!pretest.rowCount)
-        return false;
-    if (sessionNumber === 1)
-        return true;
-    const previous = await db.query(`select 1 from session_progress sp join learning_sessions s on s.id=sp.session_id
-    where sp.student_id=$1 and s.session_number=$2 and sp.status='completed'`, [studentId, sessionNumber - 1]);
-    return Boolean(previous.rowCount);
+function progressionLock(sessionNumber, pretestCompleted, previousCompleted) {
+    if (!pretestCompleted)
+        return 'Complete the Overall Pre-Test first.';
+    if (sessionNumber > 1 && !previousCompleted)
+        return `Complete Session ${sessionNumber - 1} first.`;
+    return null;
 }
+async function studentProgressionLock(studentId, sessionNumber, queryable = db) {
+    const { rows: [progress] } = await queryable.query(`select
+    exists(select 1 from assessment_attempts aa join assessments a on a.id=aa.assessment_id
+      where aa.student_id=$1 and aa.official and aa.submitted_at is not null and a.kind='pretest') as pretest,
+    exists(select 1 from session_progress sp join learning_sessions s on s.id=sp.session_id
+      where sp.student_id=$1 and s.session_number=$2 and sp.status='completed') as previous`, [studentId, sessionNumber - 1]);
+    return progressionLock(sessionNumber, progress.pretest, progress.previous);
+}
+const unpublishedSession = 'This session has not been published by your teacher yet.';
+const unassignedMode = 'Your teacher has not assigned your learning mode yet.';
+const partMediaColumns = 'ma.id as media_asset_id,ma.storage_path,ma.mime_type,ma.caption_path';
+const publishedPartMedia = `left join media_assets ma on ma.lesson_part_id=lp.id and ma.session_id=lp.session_id
+  and ma.status='published'
+  and ma.kind=case lp.mode when 'B' then 'audio'::media_kind when 'C' then 'video'::media_kind end`;
+async function storedMediaExists(filename) {
+    if (!filename || path.basename(filename) !== filename || filename.startsWith('.'))
+        return false;
+    const file = await stat(path.join(mediaRoot, filename)).catch(() => null);
+    return Boolean(file?.isFile() && file.size > 0);
+}
+async function recordingAvailable(mode, asset) {
+    const mimePrefix = mode === 'B' ? 'audio/' : 'video/';
+    return Boolean(asset.mime_type?.startsWith(mimePrefix)) && await storedMediaExists(asset.storage_path)
+        && (mode === 'B' || (asset.caption_path?.toLowerCase().endsWith('.vtt') === true && await storedMediaExists(asset.caption_path)));
+}
+async function studentLessonParts(studentId, mode, sessionId, queryable = db) {
+    const { rows } = await queryable.query(`select lp.id,lp.session_id,lp.part_number,lp.title,
+    case when lp.mode='A' then lp.body end as body,lpp.completed_at,${partMediaColumns}
+    from lesson_parts lp left join lesson_part_progress lpp on lpp.lesson_part_id=lp.id and lpp.student_id=$1
+    ${publishedPartMedia}
+    where lp.mode=$2 and ($3::uuid is null or lp.session_id=$3) order by lp.part_number`, [studentId, mode, sessionId]);
+    return Promise.all(rows.map(async (part) => {
+        const available = mode === 'A' ? Boolean(part.body?.trim()) : await recordingAvailable(mode, part);
+        return available ? { ...part, available } : { ...part, available, storage_path: null, caption_path: null, media_asset_id: null, mime_type: null };
+    }));
+}
+function contentUnavailableReason(mode, parts) {
+    if (parts.length && parts.every(part => part.available))
+        return null;
+    if (mode === 'A')
+        return 'The Read & Explore lesson is unavailable. Your teacher needs to provide all required reading parts.';
+    if (mode === 'B')
+        return 'The lesson audio is unavailable. Your teacher needs to upload and publish the required recordings.';
+    return 'The lesson video is unavailable. Your teacher needs to upload and publish the required videos with captions.';
+}
+async function sessionAssessmentBlock(queryable, studentId, mode, session) {
+    if (!mode)
+        return { status: 409, message: unassignedMode };
+    const locked = await studentProgressionLock(studentId, session.session_number, queryable);
+    if (locked)
+        return { status: 403, message: locked };
+    if (session.session_status !== 'published')
+        return { status: 409, message: unpublishedSession };
+    const parts = await studentLessonParts(studentId, mode, session.session_id, queryable);
+    const unavailable = contentUnavailableReason(mode, parts);
+    if (unavailable)
+        return { status: 409, message: unavailable };
+    if (parts.some(part => !part.completed_at))
+        return { status: 409, message: 'Complete every required learning part first.' };
+    if (mode === 'A') {
+        const pending = await queryable.query(`select 1 from story_checks sc
+      where sc.session_id=$2 and not exists(select 1 from story_check_responses scr
+        where scr.story_check_id=sc.id and scr.student_id=$1) limit 1`, [studentId, session.session_id]);
+        if (pending.rowCount)
+            return { status: 409, message: 'Complete every story check first.' };
+    }
+    return null;
+}
+app.get('/media/:filename', authenticate, async (request, response, next) => {
+    try {
+        const user = response.locals.user;
+        const filename = request.params.filename;
+        if (typeof filename !== 'string')
+            return response.sendStatus(404);
+        const { rows: [asset] } = await db.query(`select ma.*,lp.mode,s.status as session_status,s.session_number,
+      u.learning_mode,u.teacher_authorized from media_assets ma
+      join users u on u.id=$1 and u.role=$2
+      left join lesson_parts lp on lp.id=ma.lesson_part_id and lp.session_id=ma.session_id
+      left join learning_sessions s on s.id=lp.session_id
+      where ma.storage_path=$3 or ma.caption_path=$3`, [user.sub, user.role, filename]);
+        if (!asset)
+            return response.sendStatus(404);
+        if (user.role === 'teacher') {
+            if (!asset.teacher_authorized || !(await storedMediaExists(filename)))
+                return response.sendStatus(404);
+        }
+        else {
+            const expectedKind = asset.mode === 'B' ? 'audio' : 'video';
+            if (!['B', 'C'].includes(asset.mode) || asset.learning_mode !== asset.mode || asset.kind !== expectedKind
+                || (filename === asset.caption_path && asset.kind !== 'video')
+                || asset.session_status !== 'published' || asset.status !== 'published'
+                || await studentProgressionLock(user.sub, asset.session_number)
+                || !(await recordingAvailable(asset.mode, asset)))
+                return response.sendStatus(404);
+        }
+        response.setHeader('Cache-Control', 'private, no-store');
+        response.sendFile(filename, { root: mediaRoot, cacheControl: false }, error => {
+            if (!error)
+                return;
+            if (response.headersSent)
+                return next(error);
+            response.sendStatus('status' in error && typeof error.status === 'number' ? error.status : 404);
+        });
+    }
+    catch (error) {
+        next(error);
+    }
+});
 const profileColumns = 'id, full_name, role, grade_level, section, teacher_authorized, research_id, learning_mode';
 app.get('/api/health', async (_request, response, next) => {
     try {
@@ -161,6 +265,9 @@ app.get('/api/student/dashboard', requireRole('student'), async (_request, respo
     try {
         const studentId = response.locals.user.sub;
         const profile = await db.query(`select ${profileColumns} from users where id=$1`, [studentId]);
+        if (!profile.rows[0])
+            return response.status(401).json({ message: 'Account no longer exists.' });
+        const mode = profile.rows[0].learning_mode;
         const assessmentState = await db.query(`with kinds(kind) as (values ('pretest'::assessment_kind),('posttest'::assessment_kind))
       select a.id,a.kind,a.status,count(q.id)::int as item_count,
       count(q.id) filter(where q.correct_option is null)::int as missing_keys,
@@ -183,12 +290,27 @@ app.get('/api/student/dashboard', requireRole('student'), async (_request, respo
       aa.score,aa.total_items
       from learning_sessions s
       left join session_progress sp on sp.session_id=s.id and sp.student_id=$1
-      left join assessments a on a.session_id=s.id and a.kind='session'
-      left join assessment_attempts aa on aa.assessment_id=a.id and aa.student_id=$1 and aa.official and aa.submitted_at is not null
+      left join lateral (
+        select attempt.score,attempt.total_items from assessment_attempts attempt
+        join assessments a on a.id=attempt.assessment_id and a.kind='session'
+        where a.session_id=s.id and attempt.student_id=$1 and attempt.official and attempt.submitted_at is not null
+        order by attempt.submitted_at desc limit 1
+      ) aa on true
       order by s.session_number`, [studentId]);
+        const parts = mode ? await studentLessonParts(studentId, mode, null) : [];
         const completed = sessions.rows.filter(item => item.progress_status === 'completed').length;
+        const completedNumbers = new Set(sessions.rows.filter(item => item.progress_status === 'completed').map(item => item.session_number));
         const pretest = assessmentState.rows.find(item => item.kind === 'pretest');
-        response.json({ profile: profile.rows[0], pretest, posttest: assessmentState.rows.find(item => item.kind === 'posttest'), sessions: sessions.rows.map(item => ({ ...item, unlocked: Boolean(pretest?.completed) && (item.session_number === 1 || sessions.rows[item.session_number - 2]?.progress_status === 'completed') })), completedSessions: completed, completionPercentage: completed / 8 * 100 });
+        const summaries = sessions.rows.map(item => {
+            const locked = progressionLock(item.session_number, Boolean(pretest?.completed), completedNumbers.has(item.session_number - 1));
+            return {
+                ...item,
+                unlocked: !locked,
+                lockedReason: !mode ? unassignedMode : item.status !== 'published' ? unpublishedSession : locked,
+                contentUnavailableReason: mode && item.status === 'published' ? contentUnavailableReason(mode, parts.filter(part => part.session_id === item.id)) : null
+            };
+        });
+        response.json({ profile: profile.rows[0], pretest, posttest: assessmentState.rows.find(item => item.kind === 'posttest'), sessions: summaries, completedSessions: completed, completionPercentage: completed / 8 * 100 });
     }
     catch (error) {
         next(error);
@@ -226,20 +348,21 @@ app.get('/api/student/sessions/:number', requireRole('student'), async (request,
         const student = await db.query('select learning_mode from users where id=$1', [studentId]);
         const mode = student.rows[0]?.learning_mode;
         if (!mode)
-            return response.status(409).json({ message: 'Your teacher has not assigned your learning mode yet.' });
-        if (!(await studentCanOpenSession(studentId, sessionNumber)))
-            return response.status(403).json({ message: 'Complete the previous required step before opening this session.' });
+            return response.status(409).json({ message: unassignedMode });
         const session = await db.query('select * from learning_sessions where session_number=$1', [sessionNumber]);
         if (!session.rows[0] || session.rows[0].status !== 'published')
-            return response.status(409).json({ message: 'This session has not been published by your teacher yet.' });
-        const parts = await db.query(`select lp.*,lpp.completed_at,ma.id as media_asset_id,ma.storage_path,ma.mime_type,ma.caption_path
-      from lesson_parts lp left join lesson_part_progress lpp on lpp.lesson_part_id=lp.id and lpp.student_id=$1
-      left join media_assets ma on ma.lesson_part_id=lp.id and ma.status='published'
-      where lp.session_id=$2 and lp.mode=$3 order by lp.part_number`, [studentId, session.rows[0].id, mode]);
+            return response.status(409).json({ message: unpublishedSession });
+        const locked = await studentProgressionLock(studentId, sessionNumber);
+        if (locked)
+            return response.status(403).json({ message: locked });
+        const parts = await studentLessonParts(studentId, mode, session.rows[0].id);
         const vocabulary = await db.query('select id,term,simple_meaning,example,bisaya,tagalog from vocabulary_terms where session_id=$1 order by term', [session.rows[0].id]);
         const checks = mode === 'A' ? await db.query(`select sc.*,scr.response_text,scr.submitted_at from story_checks sc left join story_check_responses scr on scr.story_check_id=sc.id and scr.student_id=$1 where sc.session_id=$2 order by sc.position`, [studentId, session.rows[0].id]) : { rows: [] };
-        const assessment = await db.query(`select a.id,a.status,count(q.id)::int item_count,count(q.id) filter(where q.correct_option is null)::int missing_keys from assessments a left join assessment_questions q on q.assessment_id=a.id where a.session_id=$1 and a.kind='session' group by a.id`, [session.rows[0].id]);
-        response.json({ session: session.rows[0], mode, parts: parts.rows, vocabulary: vocabulary.rows, storyChecks: checks.rows, assessment: assessment.rows[0] ?? null, missingMedia: mode !== 'A' && parts.rows.some(part => !part.media_asset_id) });
+        const assessment = await db.query(`select a.id,a.status,count(q.id)::int item_count,count(q.id) filter(where q.correct_option is null)::int missing_keys from assessments a left join assessment_questions q on q.assessment_id=a.id
+      where a.session_id=$1 and a.kind='session' group by a.id
+      order by (a.status='published') desc,a.created_at desc,a.id limit 1`, [session.rows[0].id]);
+        const unavailable = contentUnavailableReason(mode, parts);
+        response.json({ session: session.rows[0], mode, parts, vocabulary: vocabulary.rows, storyChecks: checks.rows, assessment: assessment.rows[0] ?? null, contentUnavailableReason: unavailable, missingMedia: mode !== 'A' && Boolean(unavailable) });
     }
     catch (error) {
         next(error);
@@ -249,20 +372,25 @@ app.post('/api/student/parts/:id/complete', requireRole('student'), async (reque
     const client = await db.connect();
     try {
         const studentId = response.locals.user.sub;
-        const part = await db.query(`select lp.id,lp.part_number,lp.session_id,s.session_number,lp.mode,
-      exists(select 1 from media_assets ma where ma.lesson_part_id=lp.id and ma.status='published') as has_media
-      from lesson_parts lp join learning_sessions s on s.id=lp.session_id where lp.id=$1`, [request.params.id]);
-        if (!part.rows[0] || !(await studentCanOpenSession(studentId, part.rows[0].session_number)))
-            return response.status(403).json({ message: 'This lesson part is locked.' });
-        const user = await db.query('select learning_mode from users where id=$1', [studentId]);
-        if (user.rows[0].learning_mode !== part.rows[0].mode)
-            return response.status(403).json({ message: 'This content is not assigned to your learning mode.' });
-        if (part.rows[0].mode !== 'A' && !part.rows[0].has_media)
-            return response.status(409).json({ message: 'The required authorized media has not been published.' });
+        const input = z.object({ playbackSeconds: z.number().min(0).max(99999999).default(0) }).parse(request.body ?? {});
         await client.query('begin');
-        await client.query(`insert into lesson_part_progress(student_id,lesson_part_id,playback_seconds) values($1,$2,$3) on conflict(student_id,lesson_part_id) do update set playback_seconds=greatest(lesson_part_progress.playback_seconds,excluded.playback_seconds)`, [studentId, part.rows[0].id, Number(request.body.playbackSeconds || 0)]);
+        const { rows: [user] } = await client.query('select learning_mode from users where id=$1 for update', [studentId]);
+        const { rows: [part] } = await client.query(`select lp.id,lp.part_number,lp.session_id,lp.mode,lp.body,s.session_number,s.status,${partMediaColumns}
+      from lesson_parts lp join learning_sessions s on s.id=lp.session_id
+      ${publishedPartMedia} where lp.id=$1 for share of s,lp`, [request.params.id]);
+        const locked = part && await studentProgressionLock(studentId, part.session_number, client);
+        if (!part || !user?.learning_mode || user.learning_mode !== part.mode || locked || part.status !== 'published') {
+            await client.query('rollback');
+            return response.status(403).json({ message: 'This lesson part is locked or outside your assigned learning mode.' });
+        }
+        const available = part.mode === 'A' ? Boolean(part.body.trim()) : await recordingAvailable(part.mode, part);
+        if (!available) {
+            await client.query('rollback');
+            return response.status(409).json({ message: contentUnavailableReason(part.mode, []) });
+        }
+        await client.query(`insert into lesson_part_progress(student_id,lesson_part_id,playback_seconds) values($1,$2,$3) on conflict(student_id,lesson_part_id) do update set playback_seconds=greatest(lesson_part_progress.playback_seconds,excluded.playback_seconds)`, [studentId, part.id, input.playbackSeconds]);
         await client.query(`insert into session_progress(student_id,session_id,status,started_at,last_part_number) values($1,$2,'in_progress',now(),$3)
-      on conflict(student_id,session_id) do update set status=case when session_progress.status='completed' then 'completed'::progress_status else 'in_progress'::progress_status end,last_part_number=greatest(session_progress.last_part_number,excluded.last_part_number),started_at=coalesce(session_progress.started_at,now())`, [studentId, part.rows[0].session_id, part.rows[0].part_number]);
+      on conflict(student_id,session_id) do update set status=case when session_progress.status='completed' then 'completed'::progress_status else 'in_progress'::progress_status end,last_part_number=greatest(session_progress.last_part_number,excluded.last_part_number),started_at=coalesce(session_progress.started_at,now())`, [studentId, part.session_id, part.part_number]);
         await client.query('commit');
         response.json({ ok: true });
     }
@@ -277,11 +405,14 @@ app.post('/api/student/parts/:id/complete', requireRole('student'), async (reque
 app.post('/api/student/story-checks/:id', requireRole('student'), async (request, response, next) => {
     try {
         const input = z.object({ response: z.string().trim().min(1).max(2000) }).parse(request.body);
-        const check = await db.query(`select sc.id,s.session_number from story_checks sc join learning_sessions s on s.id=sc.session_id where sc.id=$1`, [request.params.id]);
-        if (!check.rows[0] || !(await studentCanOpenSession(response.locals.user.sub, check.rows[0].session_number)))
+        const studentId = response.locals.user.sub;
+        const { rows: [check] } = await db.query(`select s.session_number from story_checks sc
+      join learning_sessions s on s.id=sc.session_id and s.status='published'
+      join users u on u.id=$2 and u.learning_mode='A' where sc.id=$1`, [request.params.id, studentId]);
+        if (!check || await studentProgressionLock(studentId, check.session_number))
             return response.status(403).json({ message: 'This story check is locked.' });
         await db.query(`insert into story_check_responses(student_id,story_check_id,response_text) values($1,$2,$3)
-      on conflict(student_id,story_check_id) do update set response_text=excluded.response_text,submitted_at=now()`, [response.locals.user.sub, request.params.id, input.response]);
+      on conflict(student_id,story_check_id) do update set response_text=excluded.response_text,submitted_at=now()`, [studentId, request.params.id, input.response]);
         response.json({ ok: true });
     }
     catch (error) {
@@ -291,7 +422,7 @@ app.post('/api/student/story-checks/:id', requireRole('student'), async (request
 app.get('/api/student/assessments/:id', requireRole('student'), async (request, response, next) => {
     try {
         const studentId = response.locals.user.sub;
-        const assessment = await db.query(`select a.*,s.session_number from assessments a left join learning_sessions s on s.id=a.session_id where a.id=$1`, [request.params.id]);
+        const assessment = await db.query(`select a.*,s.session_number,s.status as session_status from assessments a left join learning_sessions s on s.id=a.session_id where a.id=$1`, [request.params.id]);
         const item = assessment.rows[0];
         if (!item || item.status !== 'published')
             return response.status(409).json({ message: 'This assessment is not available yet.' });
@@ -309,17 +440,13 @@ app.get('/api/student/assessments/:id', requireRole('student'), async (request, 
                 return response.status(409).json({ message: 'Your teacher must assign your learning mode first.' });
         }
         if (item.kind === 'session') {
-            if (!(await studentCanOpenSession(studentId, item.session_number)))
-                return response.status(403).json({ message: 'This assessment is locked.' });
             const mode = await db.query('select learning_mode from users where id=$1', [studentId]);
-            const parts = await db.query(`select count(*)::int total,count(lpp.lesson_part_id)::int completed from lesson_parts lp left join lesson_part_progress lpp on lpp.lesson_part_id=lp.id and lpp.student_id=$1 where lp.session_id=$2 and lp.mode=$3`, [studentId, item.session_id, mode.rows[0].learning_mode]);
-            if (!parts.rows[0].total || parts.rows[0].completed < parts.rows[0].total)
-                return response.status(409).json({ message: 'Complete every required learning part first.' });
-            if (mode.rows[0].learning_mode === 'A') {
-                const checks = await db.query(`select count(*)::int total,count(scr.story_check_id)::int completed from story_checks sc left join story_check_responses scr on scr.story_check_id=sc.id and scr.student_id=$1 where sc.session_id=$2`, [studentId, item.session_id]);
-                if (checks.rows[0].completed < checks.rows[0].total)
-                    return response.status(409).json({ message: 'Complete every story check first.' });
-            }
+            const block = await sessionAssessmentBlock(db, studentId, mode.rows[0]?.learning_mode, item);
+            if (block)
+                return response.status(block.status).json({ message: block.message });
+            const readiness = await db.query('select count(*)::int as total,count(correct_option)::int as keyed from assessment_questions where assessment_id=$1', [item.id]);
+            if (readiness.rows[0].total !== 5 || readiness.rows[0].keyed !== 5)
+                return response.status(409).json({ message: 'This session assessment is incomplete or still awaiting teacher approval.' });
         }
         if (item.kind === 'posttest') {
             const completed = await db.query(`select 1 from session_progress sp join learning_sessions s on s.id=sp.session_id where sp.student_id=$1 and s.session_number=8 and sp.status='completed'`, [studentId]);
@@ -339,12 +466,12 @@ app.post('/api/student/assessments/:id/submit', requireRole('student'), async (r
         const input = z.object({ answers: z.array(z.object({ questionId: z.string().uuid(), selectedOption: z.number().int().min(0).max(3) })) }).parse(request.body);
         const studentId = response.locals.user.sub;
         await client.query('begin');
-        const studentLock = await client.query("select id from users where id=$1 and role='student' for update", [studentId]);
+        const studentLock = await client.query("select learning_mode from users where id=$1 and role='student' for update", [studentId]);
         if (!studentLock.rowCount) {
             await client.query('rollback');
             return response.status(401).json({ message: 'Account no longer exists.' });
         }
-        const assessment = await client.query(`select a.*,s.session_number
+        const assessment = await client.query(`select a.*,s.session_number,s.status as session_status
       from assessments a left join learning_sessions s on s.id=a.session_id
       where a.id=$1 and a.status='published' for share of a`, [request.params.id]);
         const item = assessment.rows[0];
@@ -361,30 +488,16 @@ app.post('/api/student/assessments/:id/submit', requireRole('student'), async (r
                 return response.status(409).json({ message: 'This assessment version is not assigned to your learning record.' });
             }
         }
-        if (item.kind === 'pretest') {
-            const mode = await client.query('select learning_mode from users where id=$1', [studentId]);
-            if (!mode.rows[0]?.learning_mode) {
-                await client.query('rollback');
-                return response.status(409).json({ message: 'Your teacher must assign your learning mode first.' });
-            }
+        const mode = studentLock.rows[0].learning_mode;
+        if (item.kind === 'pretest' && !mode) {
+            await client.query('rollback');
+            return response.status(409).json({ message: 'Your teacher must assign your learning mode first.' });
         }
         if (item.kind === 'session') {
-            if (!(await studentCanOpenSession(studentId, item.session_number))) {
+            const block = await sessionAssessmentBlock(client, studentId, mode, item);
+            if (block) {
                 await client.query('rollback');
-                return response.status(403).json({ message: 'This session is locked.' });
-            }
-            const mode = await client.query('select learning_mode from users where id=$1', [studentId]);
-            const parts = await client.query(`select count(*)::int total,count(lpp.lesson_part_id)::int completed from lesson_parts lp left join lesson_part_progress lpp on lpp.lesson_part_id=lp.id and lpp.student_id=$1 where lp.session_id=$2 and lp.mode=$3`, [studentId, item.session_id, mode.rows[0].learning_mode]);
-            if (!parts.rows[0].total || parts.rows[0].completed < parts.rows[0].total) {
-                await client.query('rollback');
-                return response.status(409).json({ message: 'Complete every required learning part first.' });
-            }
-            if (mode.rows[0].learning_mode === 'A') {
-                const checks = await client.query(`select count(*)::int total,count(scr.story_check_id)::int completed from story_checks sc left join story_check_responses scr on scr.story_check_id=sc.id and scr.student_id=$1 where sc.session_id=$2`, [studentId, item.session_id]);
-                if (checks.rows[0].completed < checks.rows[0].total) {
-                    await client.query('rollback');
-                    return response.status(409).json({ message: 'Complete every story check first.' });
-                }
+                return response.status(block.status).json({ message: block.message });
             }
         }
         if (item.kind === 'posttest') {
@@ -403,7 +516,7 @@ app.post('/api/student/assessments/:id/submit', requireRole('student'), async (r
             return response.status(409).json({ message: 'Your official attempt has already been submitted.' });
         }
         const questions = await client.query('select id,correct_option from assessment_questions where assessment_id=$1 order by position for share', [item.id]);
-        if (!questions.rowCount || questions.rows.some(question => question.correct_option === null) || input.answers.length !== questions.rowCount) {
+        if (!questions.rowCount || (item.kind === 'session' && questions.rowCount !== 5) || questions.rows.some(question => question.correct_option === null) || input.answers.length !== questions.rowCount) {
             await client.query('rollback');
             return response.status(409).json({ message: 'This assessment is incomplete or still awaiting teacher approval.' });
         }
@@ -495,12 +608,10 @@ app.get('/api/teacher/content-readiness', requireRole('teacher'), async (_reques
       count(distinct lp.id) filter(where lp.mode='A')::int as read_parts,
       count(distinct lp.id) filter(where lp.mode='B')::int as audio_parts,
       count(distinct lp.id) filter(where lp.mode='C')::int as video_parts,
-      count(distinct ma.id) filter(where ma.kind='audio' and ma.status='published')::int as audio_assets,
-      count(distinct ma.id) filter(where ma.kind='video' and ma.status='published')::int as video_assets,
       a.id as assessment_id,
       count(distinct q.id)::int as assessment_items,
       count(distinct q.id) filter(where q.correct_option is null)::int as missing_keys
-      from learning_sessions s left join lesson_parts lp on lp.session_id=s.id left join media_assets ma on ma.session_id=s.id
+      from learning_sessions s left join lesson_parts lp on lp.session_id=s.id
       left join lateral (select candidate.id from assessments candidate where candidate.session_id=s.id and candidate.kind='session' order by candidate.created_at desc limit 1) a on true
       left join assessment_questions q on q.assessment_id=a.id
       group by s.id,a.id order by s.session_number`);
@@ -515,7 +626,12 @@ app.get('/api/teacher/content-readiness', requireRole('teacher'), async (_reques
       where a.kind in('pretest','posttest')
       group by a.id,cv.source_version,cv.source_name
       order by a.kind,a.created_at desc`);
-        response.json({ sessions: sessions.rows, overall: overall.rows });
+        const [audio, video] = await Promise.all([studentLessonParts(null, 'B', null), studentLessonParts(null, 'C', null)]);
+        response.json({ sessions: sessions.rows.map(session => ({
+                ...session,
+                audio_assets: audio.filter(part => part.session_id === session.id && part.available).length,
+                video_assets: video.filter(part => part.session_id === session.id && part.available).length
+            })), overall: overall.rows });
     }
     catch (error) {
         next(error);
@@ -597,14 +713,17 @@ app.post('/api/teacher/parts/:id/media', requireRole('teacher'), upload.single('
 });
 app.post('/api/teacher/media/:id/publish', requireRole('teacher'), async (request, response, next) => {
     try {
-        const asset = await db.query('select id,kind,caption_path from media_assets where id=$1', [request.params.id]);
+        const asset = await db.query('select id,kind,storage_path,caption_path from media_assets where id=$1', [request.params.id]);
         if (!asset.rows[0])
             return response.status(404).json({ message: 'Media asset not found.' });
-        if (asset.rows[0].kind === 'video' && !asset.rows[0].caption_path)
+        const { kind, storage_path, caption_path } = asset.rows[0];
+        if (!(await storedMediaExists(storage_path)))
+            return response.status(409).json({ message: 'Upload the media file before publishing this asset.' });
+        if (kind === 'video' && (!caption_path?.toLowerCase().endsWith('.vtt') || !(await storedMediaExists(caption_path))))
             return response.status(409).json({ message: 'Upload a WebVTT caption file before publishing this video.' });
-        const result = await db.query("update media_assets set status='published' where id=$1 returning id", [request.params.id]);
+        const result = await db.query("update media_assets set status='published' where id=$1 and storage_path=$2 and caption_path is not distinct from $3 returning id", [request.params.id, storage_path, caption_path]);
         if (!result.rowCount)
-            return response.status(404).json({ message: 'Media asset not found.' });
+            return response.status(409).json({ message: 'This media asset changed. Reload and review it before publishing.' });
         response.json({ ok: true });
     }
     catch (error) {
@@ -749,14 +868,19 @@ app.post('/api/teacher/sessions/:number/publish', requireRole('teacher'), async 
         const sessionNumber = Number(request.params.number);
         if (!Number.isInteger(sessionNumber) || sessionNumber < 1 || sessionNumber > 8)
             return response.status(400).json({ message: 'Invalid session number.' });
-        const readiness = await db.query(`select s.id,count(lp.id) filter(where lp.mode='A')::int read_parts,
-      bool_or(a.status='published') as assessment_published from learning_sessions s left join lesson_parts lp on lp.session_id=s.id
-      left join assessments a on a.session_id=s.id and a.kind='session' where s.session_number=$1 group by s.id`, [sessionNumber]);
+        const readiness = await db.query(`select s.id,exists(
+      select 1 from assessments a where a.session_id=s.id and a.kind='session' and a.status='published'
+    ) as assessment_published from learning_sessions s where s.session_number=$1`, [sessionNumber]);
         const session = readiness.rows[0];
         if (!session)
             return response.status(404).json({ message: 'Session not found.' });
-        if (!session.read_parts || !session.assessment_published)
-            return response.status(409).json({ message: 'Publish the reviewed session assessment and verify the Read & Explore story first.' });
+        if (!session.assessment_published)
+            return response.status(409).json({ message: 'Publish the reviewed session assessment first.' });
+        const modes = ['A', 'B', 'C'];
+        const lessons = await Promise.all(modes.map(mode => studentLessonParts(null, mode, session.id)));
+        if (!lessons.some(parts => parts.length && parts.every(part => part.available))) {
+            return response.status(409).json({ message: 'Prepare all required lesson parts for at least one learning mode before publishing this session.' });
+        }
         await db.query("update learning_sessions set status='published' where id=$1", [session.id]);
         response.json({ ok: true });
     }
@@ -781,7 +905,8 @@ if (production) {
     });
 }
 app.use((error, _request, response, _next) => {
-    void _next;
+    if (response.headersSent)
+        return _next(error);
     if (error instanceof z.ZodError)
         return response.status(400).json({ message: error.issues[0]?.message || 'Check the information you entered.' });
     if (typeof error === 'object' && error && 'code' in error && error.code === '22P02')

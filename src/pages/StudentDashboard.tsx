@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ElementType } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  ArrowRight, Atom, BarChart3, BookOpen, Check, CheckCircle2, ChevronRight,
+  AlertCircle, ArrowRight, Atom, BarChart3, BookOpen, Check, CheckCircle2, ChevronRight,
   Clock3, FlaskConical, Headphones, LockKeyhole, Play, PlayCircle, Sparkles,
   TrendingUp, Video
 } from 'lucide-react'
@@ -47,7 +47,7 @@ function StudentDashboardContent({ data }: { data: StudentDashboardData }) {
       icon: BarChart3
     }
     if (preCompleted) {
-      const session = data.sessions.find(item => item.status === 'published' && item.unlocked && item.progress_status !== 'completed')
+      const session = data.sessions.find(item => !item.lockedReason && !item.contentUnavailableReason && item.progress_status !== 'completed')
       if (session) return {
         eyebrow: session.progress_status === 'in_progress' ? 'Continue where you left off' : 'Next in your journey',
         title: `Session ${session.session_number}: ${session.title}`,
@@ -123,8 +123,6 @@ function StudentDashboardContent({ data }: { data: StudentDashboardData }) {
             key={session.id}
             session={session}
             index={index}
-            hasMode={Boolean(profile.learning_mode)}
-            preCompleted={preCompleted}
           />)}
         </div>
       </section>
@@ -151,39 +149,34 @@ function StatCard({ icon: Icon, accent, label, value, detail, progress }: { icon
   </article>
 }
 
-function SessionCard({ session, index, hasMode, preCompleted }: { session: SessionSummary; index: number; hasMode: boolean; preCompleted: boolean }) {
+function SessionCard({ session, index }: { session: SessionSummary; index: number }) {
   const completed = session.progress_status === 'completed'
   const inProgress = session.progress_status === 'in_progress'
-  const canOpen = session.status === 'published' && session.unlocked && hasMode
-  const state = completed ? 'Completed' : inProgress ? 'In progress' : canOpen ? 'Available' : 'Locked'
-  const tone = completed ? 'emerald' : inProgress ? 'purple' : canOpen ? 'teal' : 'slate'
-  const reason = !hasMode
-    ? 'Waiting for your teacher to assign a learning mode.'
-    : !preCompleted
-      ? 'Complete the Overall Pre-Test first.'
-      : session.status !== 'published'
-        ? 'Your teacher is still preparing this session.'
-        : !session.unlocked
-          ? `Complete Session ${session.session_number - 1} first.`
-          : session.objective
+  const canOpen = !session.lockedReason
+  const unavailable = canOpen && Boolean(session.contentUnavailableReason)
+  const state = !canOpen ? 'Locked' : unavailable ? 'Content unavailable' : completed ? 'Completed' : inProgress ? 'In progress' : 'Available'
+  const tone = !canOpen ? 'slate' : unavailable ? 'amber' : completed ? 'emerald' : inProgress ? 'purple' : 'teal'
+  const reason = session.lockedReason ?? session.contentUnavailableReason ?? session.objective
+  const StateIcon = !canOpen ? LockKeyhole : unavailable ? AlertCircle : completed ? CheckCircle2 : PlayCircle
   const tones = {
     emerald: { badge: 'bg-emerald-100 text-emerald-700', number: 'from-emerald-500 to-teal-600', border: 'border-emerald-100' },
     purple: { badge: 'bg-violet-100 text-violet-700', number: 'from-purple to-indigo-600', border: 'border-violet-100' },
     teal: { badge: 'bg-teal-100 text-science', number: 'from-science to-teal-700', border: 'border-teal-100' },
+    amber: { badge: 'bg-amber-100 text-amber-900', number: 'from-amber-500 to-orange-600', border: 'border-amber-200' },
     slate: { badge: 'bg-slate-100 text-slate-500', number: 'from-slate-300 to-slate-400', border: 'border-slate-200' }
   }[tone]
   const card = <article className={`student-card stagger-card h-full overflow-hidden border ${tones.border} p-5 sm:p-6`} style={{ animationDelay: `${Math.min(index * 45, 300)}ms` }}>
     <div className="flex items-start gap-4">
       <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br text-lg font-extrabold text-white shadow-md ${tones.number}`}>{completed ? <Check size={22} strokeWidth={3}/> : session.session_number}</span>
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-extrabold uppercase tracking-[.16em] text-slate-400">Session {session.session_number}</p><span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-extrabold ${tones.badge}`}>{completed ? <CheckCircle2 size={14}/> : canOpen ? <PlayCircle size={14}/> : <LockKeyhole size={13}/>} {state}</span></div>
+        <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-extrabold uppercase tracking-[.16em] text-slate-400">Session {session.session_number}</p><span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-extrabold ${tones.badge}`}><StateIcon size={14}/> {state}</span></div>
         <h3 className="mt-2 text-lg leading-snug text-navy sm:text-xl">{session.title}</h3>
       </div>
     </div>
-    <p className="mt-4 line-clamp-3 text-sm leading-6 text-slate-600">{reason}</p>
+    <p className="mt-4 text-sm leading-6 text-slate-600">{reason}</p>
     {inProgress && <p className="mt-4 inline-flex items-center gap-2 rounded-xl bg-violet-50 px-3 py-2 text-xs font-bold text-violet-700"><Clock3 size={15}/>You have started this session</p>}
     {completed && <div className="mt-4 flex items-center justify-between rounded-xl bg-emerald-50 px-3 py-2 text-xs text-emerald-800"><span className="font-bold">Session complete</span>{session.score !== null && <span>Assessment: <strong>{session.score}/{session.total_items ?? 5}</strong></span>}</div>}
-    {canOpen && <div className="mt-5 flex items-center justify-between text-sm font-extrabold text-science"><span>{completed ? 'Review session' : inProgress ? 'Continue session' : 'Open session'}</span><ArrowRight size={18}/></div>}
+    {canOpen && <div className="mt-5 flex items-center justify-between text-sm font-extrabold text-science"><span>{unavailable ? 'View session details' : completed ? 'Review session' : inProgress ? 'Continue session' : 'Open session'}</span><ArrowRight size={18}/></div>}
   </article>
   return canOpen ? <Link to={`/session/${session.session_number}`} className="block rounded-[1.5rem]">{card}</Link> : card
 }

@@ -1,0 +1,241 @@
+import 'dotenv/config'
+import assert from 'node:assert/strict'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { mkdtemp, readdir, readFile, rmdir, unlink } from 'node:fs/promises'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { setTimeout } from 'node:timers/promises'
+import jwt from 'jsonwebtoken'
+import pg from 'pg'
+
+const [audioFile, videoFile] = process.argv.slice(2)
+if (!audioFile || !videoFile) throw new Error('Pass paths to existing test audio (.wav) and video (.webm or .mp4) files.')
+const videoMime = ({ '.webm': 'video/webm', '.mp4': 'video/mp4' } as Record<string, string>)[path.extname(videoFile).toLowerCase()]
+assert.ok(path.extname(audioFile).toLowerCase() === '.wav' && videoMime, 'Unsupported fixture extension.')
+const audio = new File([await readFile(audioFile)], path.basename(audioFile), { type: 'audio/wav' })
+const video = new File([await readFile(videoFile)], path.basename(videoFile), { type: videoMime })
+const captions = new File(['WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nTest media\n'], 'test.vtt', { type: 'text/vtt' })
+
+const adminUrl = new URL(process.env.DATABASE_URL ?? '')
+if (!['localhost', '127.0.0.1'].includes(adminUrl.hostname)) throw new Error('Use a local PostgreSQL server for this test.')
+adminUrl.search = ''
+adminUrl.pathname = '/postgres'
+const databaseName = `scisense_access_test_${process.pid}_${Date.now()}`
+const testUrl = new URL(adminUrl)
+testUrl.pathname = `/${databaseName}`
+const admin = new pg.Pool({ connectionString: adminUrl.toString() })
+const testDb = new pg.Pool({ connectionString: testUrl.toString() })
+const mediaRoot = await mkdtemp(path.join(tmpdir(), 'scisense-access-'))
+const secret = 'local-session-access-test-secret-longer-than-32'
+let server: ChildProcess | undefined
+let created = false
+
+try {
+  await admin.query(`create database "${databaseName}"`)
+  created = true
+  for (const file of ['database/001_initial.sql', 'database/002_scisense.sql', 'database/003_assessment_versions.sql']) {
+    await testDb.query(await readFile(file, 'utf8'))
+  }
+
+  const { rows: [teacher] } = await testDb.query(`insert into users(email,password_hash,full_name,role,teacher_authorized)
+    values('session-teacher@example.invalid','fixture','Session Teacher','teacher',true) returning id`)
+  const teacherCookie = `agham_session=${jwt.sign({ sub: teacher.id, role: 'teacher' }, secret)}`
+  const { rows: [version] } = await testDb.query(`insert into content_versions(source_name,source_file,source_version,status)
+    values('Session access fixtures','fixture.json','access-1','published') returning id`)
+  const { rows: sessions } = await testDb.query('select id from learning_sessions order by session_number limit 3')
+
+  async function addAssessment(kind: 'pretest' | 'session', sessionId: string | null, count: number) {
+    const { rows: [item] } = await testDb.query(`insert into assessments(kind,session_id,title,content_version_id)
+      values($1,$2,'Access test',$3) returning id`, [kind, sessionId, version.id])
+    const { rows: questions } = await testDb.query(`insert into assessment_questions(assessment_id,position,prompt,options,correct_option,source_locator)
+      select $1,n,'Question ' || n,'["A","B","C","D"]',0,'Session access fixture'
+      from generate_series(1,$2) n returning id`, [item.id, count])
+    return { id: item.id, answers: questions.map(question => ({ questionId: question.id, selectedOption: 1 })) }
+  }
+
+  const pretest = await addAssessment('pretest', null, 30)
+  const firstQuiz = await addAssessment('session', sessions[0].id, 5)
+  const secondQuiz = await addAssessment('session', sessions[1].id, 5)
+  const { rows: parts } = await testDb.query(`insert into lesson_parts(session_id,mode,part_number,title,body,source_locator)
+    values($1,'A',1,'Read','Official story fixture','fixture'),($1,'B',1,'Listen','Audio production outline','fixture'),
+      ($1,'C',1,'Watch','Video production outline','fixture'),($2,'A',1,'Read again','Second story','fixture')
+    returning id,mode`, [sessions[0].id, sessions[1].id])
+  const { rows: [check] } = await testDb.query(`insert into story_checks(session_id,position,prompt,source_locator)
+    values($1,1,'Explain the story.','fixture') returning id`, [sessions[0].id])
+
+  const probe = createServer()
+  await new Promise<void>((resolve, reject) => probe.once('error', reject).listen(0, '127.0.0.1', resolve))
+  const address = probe.address()
+  assert.ok(address && typeof address !== 'string')
+  const base = `http://127.0.0.1:${address.port}`
+  await new Promise<void>(resolve => probe.close(() => resolve()))
+  server = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], {
+    env: { ...process.env, DATABASE_URL: testUrl.toString(), DATABASE_SSL: 'false', JWT_SECRET: secret, MEDIA_ROOT: mediaRoot, PORT: String(address.port), NODE_ENV: 'development' },
+    stdio: ['ignore', 'pipe', 'pipe']
+  })
+  let logs = ''
+  server.stdout?.on('data', chunk => { logs += chunk })
+  server.stderr?.on('data', chunk => { logs += chunk })
+  let healthy = false
+  for (let attempt = 0; attempt < 160 && server.exitCode === null; attempt++) {
+    healthy = await fetch(`${base}/api/health`).then(response => response.ok).catch(() => false)
+    if (healthy) break
+    await setTimeout(50)
+  }
+  assert.ok(healthy, logs)
+
+  async function api(route: string, cookie: string, status = 200, method = 'GET', body?: object) {
+    const multipart = body instanceof FormData
+    const response = await fetch(`${base}/api${route}`, {
+      method, headers: { Cookie: cookie, ...(body && !multipart ? { 'Content-Type': 'application/json' } : {}) },
+      body: multipart ? body : body ? JSON.stringify(body) : undefined
+    })
+    const payload = await response.json()
+    assert.equal(response.status, status, `${method} ${route}: ${JSON.stringify(payload)}`)
+    return { payload, cookie: response.headers.get('set-cookie')?.split(';')[0] ?? '' }
+  }
+
+  const dashboard = async (cookie: string) => (await api('/student/dashboard', cookie)).payload
+  const detail = async (cookie: string, number = 1) => (await api(`/student/sessions/${number}`, cookie)).payload
+  const submit = (cookie: string, assessment: typeof pretest, status = 200) => api(`/student/assessments/${assessment.id}/submit`, cookie, status, 'POST', { answers: assessment.answers })
+  const complete = (cookie: string, partId: string, status = 200) => api(`/student/parts/${partId}/complete`, cookie, status, 'POST', { playbackSeconds: 1 })
+
+  await api('/teacher/sessions/1/publish', teacherCookie, 409, 'POST')
+  for (const assessment of [pretest, firstQuiz, secondQuiz]) await api(`/teacher/assessments/${assessment.id}/publish`, teacherCookie, 200, 'POST')
+  await api('/teacher/sessions/1/publish', teacherCookie, 200, 'POST')
+  await api('/teacher/sessions/2/publish', teacherCookie, 200, 'POST')
+
+  const students = new Map<string, string>()
+  for (const mode of ['A', 'B', 'C']) {
+    const student = await api('/auth/register', '', 201, 'POST', {
+      email: `mode-${mode.toLowerCase()}@example.invalid`, fullName: `Mode ${mode} Student`, gradeLevel: 'Grade 10', section: 'Test', password: 'Regression-pass-2026'
+    })
+    const { cookie } = student
+    students.set(mode, cookie)
+    await api('/student/sessions/1', cookie, 409)
+    await api(`/teacher/students/${student.payload.profile.id}/mode`, teacherCookie, 200, 'PATCH', { mode })
+    await testDb.query(`insert into assessment_attempts(student_id,assessment_id,official,submitted_at)
+      values($1,$2,false,now())`, [student.payload.profile.id, pretest.id])
+    const before = await dashboard(cookie)
+    assert.equal(before.profile.learning_mode, mode)
+    assert.equal(before.sessions.length, 8)
+    assert.equal(before.sessions[0].status, 'published')
+    assert.match(before.sessions[0].lockedReason, /Pre-Test/)
+    await api('/student/sessions/1', cookie, 403)
+    const result = await submit(cookie, pretest)
+    assert.equal(result.payload.score, 0)
+    const after = await dashboard(cookie)
+    assert.equal(after.sessions[0].lockedReason, null)
+    assert.match(after.sessions[1].lockedReason, /Session 1/)
+    assert.match(after.sessions[2].lockedReason, /published/)
+    await api('/student/sessions/2', cookie, 403)
+    await api('/student/sessions/3', cookie, 409)
+    const lesson = await detail(cookie)
+    assert.equal(lesson.mode, mode)
+    const ownPart = parts.find(part => part.mode === mode)
+    assert.deepEqual(lesson.parts.map((part: { id: string }) => part.id), [ownPart.id])
+    assert.equal(lesson.storyChecks.length, mode === 'A' ? 1 : 0)
+    if (mode === 'A') {
+      assert.equal(lesson.parts[0].body, 'Official story fixture')
+      assert.equal(after.sessions[0].contentUnavailableReason, null)
+    } else {
+      assert.equal(lesson.parts[0].body, null)
+      assert.match(after.sessions[0].contentUnavailableReason, mode === 'B' ? /audio/ : /video/)
+      assert.equal(lesson.contentUnavailableReason, after.sessions[0].contentUnavailableReason)
+      await complete(cookie, ownPart.id, 409)
+      await api(`/student/story-checks/${check.id}`, cookie, 403, 'POST', { response: 'Outside assigned mode' })
+      await complete(cookie, parts[0].id, 403)
+    }
+    await submit(cookie, firstQuiz, 409)
+  }
+
+  const upload = (file: File, route: string, status = 201) => {
+    const form = new FormData()
+    form.append('file', file)
+    return api(route, teacherCookie, status, 'POST', form)
+  }
+  for (const [mode, file] of [['B', audio], ['C', video]] as const) {
+    const cookie = students.get(mode)!
+    const part = parts.find(part => part.mode === mode)
+    const { payload: { asset } } = await upload(file, `/teacher/parts/${part.id}/media`)
+    const { rows: [stored] } = await testDb.query('select storage_path from media_assets where id=$1', [asset.id])
+    const mediaUrl = `${base}/media/${stored.storage_path}`
+    assert.equal((await fetch(mediaUrl, { headers: { Cookie: cookie } })).status, 404)
+    await complete(cookie, part.id, 409)
+    if (mode === 'C') {
+      await api(`/teacher/media/${asset.id}/publish`, teacherCookie, 409, 'POST')
+      await upload(captions, `/teacher/media/${asset.id}/caption`, 200)
+    }
+    await api(`/teacher/media/${asset.id}/publish`, teacherCookie, 200, 'POST')
+    const lesson = await detail(cookie)
+    assert.equal(lesson.contentUnavailableReason, null)
+    assert.equal(lesson.parts[0].storage_path, stored.storage_path)
+    assert.equal((await dashboard(cookie)).sessions[0].contentUnavailableReason, null)
+    const stream = await fetch(mediaUrl, { headers: { Cookie: cookie, Range: 'bytes=0-15' } })
+    assert.equal(stream.status, 206)
+    assert.equal(stream.headers.get('content-type'), file.type)
+    assert.deepEqual(await stream.bytes(), new Uint8Array(await file.slice(0, 16).arrayBuffer()))
+    assert.equal((await fetch(mediaUrl)).status, 401)
+    assert.equal((await fetch(mediaUrl, { headers: { Cookie: students.get('A')! } })).status, 404)
+    if (mode === 'C') {
+      const track = await fetch(`${base}/media/${lesson.parts[0].caption_path}`, { headers: { Cookie: cookie } })
+      assert.equal(track.status, 200)
+      assert.match(await track.text(), /^WEBVTT/)
+    }
+  }
+
+  const readiness = (await api('/teacher/content-readiness', teacherCookie)).payload.sessions[0]
+  assert.deepEqual([readiness.read_parts, readiness.audio_assets, readiness.video_assets], [1, 1, 1])
+  for (const [mode, cookie] of students) {
+    await complete(cookie, parts.find(part => part.mode === mode).id)
+    if (mode === 'A') {
+      await submit(cookie, firstQuiz, 409)
+      await api(`/student/story-checks/${check.id}`, cookie, 200, 'POST', { response: 'Story response' })
+    }
+    const assessment = await api(`/student/assessments/${firstQuiz.id}`, cookie)
+    assert.equal(assessment.payload.questions.length, 5)
+    assert.equal((await submit(cookie, firstQuiz)).payload.score, 0)
+    const summary = await dashboard(cookie)
+    assert.equal(summary.sessions[0].progress_status, 'completed')
+    assert.equal(summary.sessions[1].lockedReason, null)
+    const next = await detail(cookie, 2)
+    assert.equal(next.parts.length, mode === 'A' ? 1 : 0)
+    assert.equal(Boolean(next.contentUnavailableReason), mode !== 'A')
+    await api('/student/sessions/3', cookie, 409)
+  }
+
+  const { rows: [storage] } = await testDb.query("select storage_path from media_assets where kind='audio'")
+  await unlink(path.join(mediaRoot, storage.storage_path))
+  const listener = students.get('B')!
+  assert.match((await dashboard(listener)).sessions[0].contentUnavailableReason, /audio/)
+  assert.equal((await detail(listener)).parts[0].storage_path, null)
+  assert.equal((await dashboard(listener)).sessions[0].progress_status, 'completed')
+  const reader = students.get('A')!
+  await complete(reader, parts[3].id)
+  await testDb.query("update learning_sessions set status='draft' where id=$1", [sessions[1].id])
+  await api('/student/sessions/2', reader, 409)
+  await complete(reader, parts[3].id, 403)
+  await api(`/student/assessments/${secondQuiz.id}`, reader, 409)
+  await submit(reader, secondQuiz, 409)
+  const thirdQuiz = await addAssessment('session', sessions[2].id, 5)
+  const { rows: [audioOnlyPart] } = await testDb.query(`insert into lesson_parts(session_id,mode,part_number,title,body,source_locator)
+    values($1,'B',1,'Audio-only session','Audio production outline','fixture') returning id`, [sessions[2].id])
+  await api(`/teacher/assessments/${thirdQuiz.id}/publish`, teacherCookie, 200, 'POST')
+  await api('/teacher/sessions/3/publish', teacherCookie, 409, 'POST')
+  const uploaded = await upload(audio, `/teacher/parts/${audioOnlyPart.id}/media`)
+  await api(`/teacher/media/${uploaded.payload.asset.id}/publish`, teacherCookie, 200, 'POST')
+  await api('/teacher/sessions/3/publish', teacherCookie, 200, 'POST')
+  const listenerDashboard = await dashboard(listener)
+  assert.equal(listenerDashboard.sessions[2].status, 'published')
+  assert.equal(listenerDashboard.sessions[2].contentUnavailableReason, null)
+  assert.match(listenerDashboard.sessions[2].lockedReason, /Session 2/)
+  console.log('Session access passed for Mode A, Mode B, and Mode C using isolated accounts and existing test recordings.')
+} finally {
+  if (server?.exitCode === null) server.kill()
+  await testDb.end()
+  if (created) await admin.query(`drop database "${databaseName}" with (force)`)
+  await admin.end()
+  for (const name of await readdir(mediaRoot)) await unlink(path.join(mediaRoot, name))
+  await rmdir(mediaRoot)
+}

@@ -12,6 +12,10 @@ import type { LessonPart, SessionData, VocabularyTerm } from '../types/study'
 
 export function SessionPage() {
   const { number } = useParams()
+  return <StudentSession key={number} number={number}/>
+}
+
+function StudentSession({ number }: { number?: string }) {
   const [data, setData] = useState<SessionData | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -29,7 +33,11 @@ export function SessionPage() {
   const load = () => request<SessionData>(`/student/sessions/${number}`).then(applyData).catch(error => setError(error.message))
 
   useEffect(() => {
-    request<SessionData>(`/student/sessions/${number}`).then(applyData).catch(error => setError(error.message))
+    const controller = new AbortController()
+    request<SessionData>(`/student/sessions/${number}`, { signal: controller.signal }).then(applyData).catch(error => {
+      if (!controller.signal.aborted) setError(error.message)
+    })
+    return () => controller.abort()
   }, [number])
 
   useEffect(() => {
@@ -39,7 +47,7 @@ export function SessionPage() {
   const part = data?.parts[partIndex]
   const completedParts = data?.parts.filter(item => item.completed_at).length ?? 0
   const checksComplete = data?.storyChecks.every(check => Boolean(check.response_text?.trim())) ?? true
-  const lessonComplete = Boolean(data && completedParts === data.parts.length && checksComplete)
+  const lessonComplete = Boolean(data?.parts.length && !data.contentUnavailableReason && completedParts === data.parts.length && checksComplete)
   const completionPercent = data?.parts.length ? completedParts / data.parts.length * 100 : 0
 
   const completePart = async (item: LessonPart, playbackSeconds = 0) => {
@@ -72,7 +80,7 @@ export function SessionPage() {
   }
 
   if (error && !data) return <DashboardShell label="SCISENSE"><div className="page-enter"><BackToDashboard/><div role="alert" className="student-card border-amber-100 bg-amber-50 p-5 text-amber-900">{error}</div></div></DashboardShell>
-  if (!data || !part) return <DashboardShell label="SCISENSE"><SessionSkeleton/></DashboardShell>
+  if (!data) return <DashboardShell label="SCISENSE"><SessionSkeleton/></DashboardShell>
 
   const ModeIcon = data.mode === 'A' ? BookOpen : data.mode === 'B' ? Headphones : Video
   const modeName = data.mode === 'A' ? 'Read & Explore' : data.mode === 'B' ? 'Listen & Learn' : 'Watch & Learn'
@@ -98,11 +106,11 @@ export function SessionPage() {
 
       {error && <div role="alert" className="mt-5 rounded-2xl border border-red-100 bg-red-50 p-4 text-sm font-semibold text-red-800">{error}</div>}
       {notice && <div role="status" className="mt-5 flex items-center gap-2 rounded-2xl border border-emerald-100 bg-emerald-50 p-4 text-sm font-bold text-emerald-800"><CheckCircle2 size={18}/>{notice}</div>}
-      {data.missingMedia && <div className="mt-5 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900"><LockKeyhole className="mt-0.5 shrink-0" size={19}/><span>The authorized {data.mode === 'B' ? 'audio recording' : 'educational video'} has not been uploaded yet. Your teacher must publish the real media asset before this mode can be completed.</span></div>}
+      {data.contentUnavailableReason && <div role="status" className="mt-5 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900"><LockKeyhole className="mt-0.5 shrink-0" size={19}/><span>{data.contentUnavailableReason}</span></div>}
 
-      <PartStepper parts={data.parts} activeIndex={partIndex} onSelect={setPartIndex}/>
+      {part && <PartStepper parts={data.parts} activeIndex={partIndex} onSelect={setPartIndex}/>}
 
-      <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
+      {part && <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
         <article ref={articleRef} tabIndex={-1} key={part.id} className="student-card page-enter scroll-mt-28 overflow-hidden p-5 outline-none sm:p-8 lg:p-10">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="eyebrow">Part {part.part_number} of {data.parts.length}</p>
@@ -110,14 +118,15 @@ export function SessionPage() {
           </div>
           <h2 className="mt-3 text-2xl leading-tight text-navy sm:text-3xl">{part.title}</h2>
 
-          {data.mode === 'A' && <div className="mt-7 text-[1.05rem] leading-8 text-slate-700 sm:text-[1.1rem] sm:leading-9"><InteractiveText text={part.body} terms={data.vocabulary} onSelect={setSelectedTerm}/></div>}
-          {data.mode === 'B' && (part.media_asset_id ? <AudioLesson part={part} onComplete={completePart}/> : <MissingAsset kind="audio" title={part.title} outline={part.body}/>)}
-          {data.mode === 'C' && (part.media_asset_id ? <VideoLesson part={part} onComplete={completePart}/> : <MissingAsset kind="video" title={part.title} outline={part.body}/>)}
+          {!part.available && <p className="mt-7 rounded-2xl bg-amber-50 p-4 text-sm font-bold text-amber-900">{data.mode === 'A' ? 'Reading' : data.mode === 'B' ? 'Audio' : 'Captioned video'} is unavailable for this part.</p>}
+          {part.available && data.mode === 'A' && part.body && <div className="mt-7 text-[1.05rem] leading-8 text-slate-700 sm:text-[1.1rem] sm:leading-9"><InteractiveText text={part.body} terms={data.vocabulary} onSelect={setSelectedTerm}/></div>}
+          {part.available && data.mode === 'B' && <AudioLesson part={part} onComplete={completePart}/>}
+          {part.available && data.mode === 'C' && <VideoLesson part={part} onComplete={completePart}/>}
 
           <div className="mt-9 border-t border-slate-100 pt-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <button disabled={partIndex === 0} onClick={() => setPartIndex(partIndex - 1)} className="secondary order-2 sm:order-1"><ChevronLeft size={19}/>Previous</button>
-              {data.mode === 'A' && <button disabled={busyPart === part.id} onClick={() => void completePart(part)} className="primary order-1 sm:order-2 sm:w-auto sm:min-w-52">{busyPart === part.id ? <LoaderCircle className="animate-spin" size={19}/> : part.completed_at ? <Check size={19}/> : <CheckCircle2 size={19}/>} {part.completed_at ? 'Save and continue' : 'Mark part complete'}</button>}
+              {data.mode === 'A' && part.available && <button disabled={busyPart === part.id} onClick={() => void completePart(part)} className="primary order-1 sm:order-2 sm:w-auto sm:min-w-52">{busyPart === part.id ? <LoaderCircle className="animate-spin" size={19}/> : part.completed_at ? <Check size={19}/> : <CheckCircle2 size={19}/>} {part.completed_at ? 'Save and continue' : 'Mark part complete'}</button>}
               <button disabled={partIndex === data.parts.length - 1} onClick={() => setPartIndex(partIndex + 1)} className="secondary order-3">Next<ChevronRight size={19}/></button>
             </div>
           </div>
@@ -133,13 +142,13 @@ export function SessionPage() {
           </section>
           <section className="student-card p-5">
             <div className="flex items-center gap-2"><Languages className="text-purple" size={19}/><h2 className="font-sans text-base font-extrabold text-navy">Science vocabulary</h2></div>
-            <p className="mt-2 text-xs leading-5 text-slate-500">Tap a highlighted word in the story or choose one below.</p>
+            <p className="mt-2 text-xs leading-5 text-slate-500">{data.mode === 'A' ? 'Tap a highlighted word in the story or choose one below.' : 'Choose a word to see its meaning.'}</p>
             <div className="mt-4 flex flex-wrap gap-2">{data.vocabulary.map(term => <button key={term.id} onClick={() => setSelectedTerm(term)} className="min-h-9 rounded-full border border-violet-100 bg-violet-50 px-3 py-1.5 text-sm font-bold text-violet-700 transition hover:-translate-y-0.5 hover:bg-violet-100">{term.term}</button>)}</div>
           </section>
         </aside>
-      </div>
+      </div>}
 
-      {data.mode === 'A' && <StoryChecks checks={data.storyChecks} responses={responses} setResponses={setResponses} saveCheck={saveCheck} busyCheck={busyCheck}/>}
+      {part && data.mode === 'A' && <StoryChecks checks={data.storyChecks} responses={responses} setResponses={setResponses} saveCheck={saveCheck} busyCheck={busyCheck}/>}
       <AssessmentUnlock data={data} lessonComplete={lessonComplete}/>
       {selectedTerm && <VocabularyDialog term={selectedTerm} onClose={() => setSelectedTerm(null)}/>}
     </div>
@@ -192,14 +201,16 @@ function StoryChecks({ checks, responses, setResponses, saveCheck, busyCheck }: 
 }
 
 function AssessmentUnlock({ data, lessonComplete }: { data: SessionData; lessonComplete: boolean }) {
-  const ready = lessonComplete && data.assessment?.status === 'published' && isUuid(data.assessment.id)
-  const message = data.assessment?.missing_keys
-    ? 'Your teacher is still reviewing the official answer key.'
-    : !lessonComplete
-      ? `Complete every lesson part${data.mode === 'A' ? ' and save every story check' : ''} first.`
-      : data.assessment?.status !== 'published'
-        ? 'Your teacher has not published this assessment yet.'
-        : 'The assessment is not available yet.'
+  const ready = lessonComplete && data.assessment?.status === 'published' && data.assessment.item_count === 5 && data.assessment.missing_keys === 0 && isUuid(data.assessment.id)
+  const message = data.contentUnavailableReason
+    ? 'The assessment will unlock after the required lesson content is available and complete.'
+    : data.assessment?.missing_keys
+      ? 'Your teacher is still reviewing the official answer key.'
+      : !lessonComplete
+        ? `Complete every lesson part${data.mode === 'A' ? ' and save every story check' : ''} first.`
+        : data.assessment?.status !== 'published'
+          ? 'Your teacher has not published this assessment yet.'
+          : 'The assessment is not available yet.'
   return <section className={`mt-7 overflow-hidden rounded-[1.75rem] border p-6 sm:p-8 ${ready ? 'border-teal-100 bg-gradient-to-r from-teal-50 to-sky-50' : 'border-slate-200 bg-white'}`}>
     <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
       <span className={`grid h-14 w-14 shrink-0 place-items-center rounded-2xl ${ready ? 'bg-science text-white' : 'bg-slate-100 text-slate-400'}`}>{ready ? <PlayCircle size={27}/> : <LockKeyhole size={24}/>}</span>
@@ -246,19 +257,20 @@ function MeaningCard({ icon: Icon, label, value, tone }: { icon: typeof Lightbul
   return <div className={`rounded-2xl p-4 ${styles[tone]}`}><div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-[.12em]"><Icon size={17}/>{label}</div><p className="mt-2 leading-7">{value}</p></div>
 }
 
-function MissingAsset({ kind, title, outline }: { kind: string; title: string; outline: string }) {
-  return <div className="mt-7 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50 p-6 text-center"><span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-white text-slate-400 shadow-sm">{kind === 'audio' ? <Headphones/> : <Video/>}</span><p className="mt-4 font-extrabold text-navy">{kind === 'audio' ? 'Audio not yet uploaded' : 'Video not yet uploaded'}</p><p className="mt-2 text-sm text-slate-500">Your teacher has the sourced outline for “{title},” but the authorized recording is still required.</p><details className="mt-4 text-left"><summary className="cursor-pointer text-sm font-extrabold text-science">View source outline</summary><p className="mt-3 whitespace-pre-line text-sm leading-7 text-slate-600">{outline}</p></details></div>
-}
-
 function AudioLesson({ part, onComplete }: { part: LessonPart; onComplete: (part: LessonPart, seconds?: number) => Promise<void> }) {
   const [speed, setSpeed] = useState(1)
+  const [failed, setFailed] = useState(false)
   const audio = useRef<HTMLAudioElement>(null)
   const changeSpeed = (value: number) => { setSpeed(value); if (audio.current) audio.current.playbackRate = value }
-  return <div className="mt-7 rounded-2xl bg-slate-50 p-4 sm:p-6"><audio ref={audio} className="w-full" controls src={`/media/${part.storage_path}`} onEnded={event => void onComplete(part, event.currentTarget.currentTime)}/><label className="mt-4 block text-sm font-extrabold text-slate-600">Playback speed <select className="ml-2 rounded-xl border border-slate-200 bg-white p-2" value={speed} onChange={event => changeSpeed(Number(event.target.value))}><option value="0.75">0.75×</option><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option></select></label></div>
+  return <div className="mt-7 rounded-2xl bg-slate-50 p-4 sm:p-6"><audio ref={audio} className="w-full" controls src={`/media/${encodeURIComponent(part.storage_path!)}`} onError={() => setFailed(true)} onEnded={event => void onComplete(part, event.currentTarget.currentTime)}/>{failed && <p role="alert" className="mt-3 text-sm text-amber-900">This audio could not be played. Reload the session or let your teacher know.</p>}<label className="mt-4 block text-sm font-extrabold text-slate-600">Playback speed <select className="ml-2 rounded-xl border border-slate-200 bg-white p-2" value={speed} onChange={event => changeSpeed(Number(event.target.value))}><option value="0.75">0.75×</option><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option></select></label></div>
 }
 
 function VideoLesson({ part, onComplete }: { part: LessonPart; onComplete: (part: LessonPart, seconds?: number) => Promise<void> }) {
-  return <video className="mt-7 aspect-video w-full rounded-2xl bg-black shadow-lg" controls src={`/media/${part.storage_path}`} onEnded={event => void onComplete(part, event.currentTarget.currentTime)}>{part.caption_path && <track kind="captions" src={`/media/${part.caption_path}`} srcLang="en" label="English" default/>}</video>
+  const [failed, setFailed] = useState(false)
+  return <>
+    <video className="mt-7 aspect-video w-full rounded-2xl bg-black shadow-lg" controls src={`/media/${encodeURIComponent(part.storage_path!)}`} onError={() => setFailed(true)} onEnded={event => void onComplete(part, event.currentTarget.currentTime)}>{part.caption_path && <track kind="captions" src={`/media/${encodeURIComponent(part.caption_path)}`} srcLang="en" label="English" default onError={() => setFailed(true)}/>}</video>
+    {failed && <p role="alert" className="mt-3 text-sm text-amber-900">The video or its captions could not load. Reload the session or let your teacher know.</p>}
+  </>
 }
 
 function SessionSkeleton() {
