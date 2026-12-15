@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ElementType } from 'react'
 import { Link } from 'react-router-dom'
 import {
   AlertCircle, ArrowRight, Atom, BarChart3, BookOpen, Check, CheckCircle2, ChevronRight,
-  Clock3, FlaskConical, Headphones, LockKeyhole, Play, PlayCircle, Sparkles,
+  Clock3, FlaskConical, Headphones, LockKeyhole, Play, PlayCircle, RefreshCw, Sparkles,
   TrendingUp, Video
 } from 'lucide-react'
 import { DashboardShell } from '../components/DashboardShell'
@@ -14,22 +14,61 @@ import type { AssessmentState, SessionSummary, StudentDashboardData } from '../t
 const modeNames = { A: 'Read & Explore', B: 'Listen & Learn', C: 'Watch & Learn' }
 const modeIcons = { A: BookOpen, B: Headphones, C: Video }
 const OVERALL_ASSESSMENT_ITEMS = 30
+const STATUS_REFRESH_MS = 15_000
+
+function canOpenSession(session: SessionSummary, hasMode: boolean) {
+  return hasMode && session.status === 'published' && session.unlocked && session.accessStatus !== 'locked' && !session.lockedReason
+}
 
 export function StudentDashboard() {
   const [data, setData] = useState<StudentDashboardData | null>(null)
   const [error, setError] = useState('')
+  const [refreshing, setRefreshing] = useState(false)
+  const [refreshCount, setRefreshCount] = useState(0)
+  const refreshStatus = () => setRefreshCount(count => count + 1)
 
   useEffect(() => {
-    request<StudentDashboardData>('/student/dashboard').then(setData).catch(error => setError(error.message))
-  }, [])
+    const controller = new AbortController()
+    let pending = false
+    let waitingForUpdate = true
+    const load = async () => {
+      if (pending || document.visibilityState !== 'visible') return
+      pending = true
+      setRefreshing(true)
+      try {
+        const next = await request<StudentDashboardData>('/student/dashboard', { signal: controller.signal })
+        if (controller.signal.aborted) return
+        setData(next)
+        setError('')
+        waitingForUpdate = !next.profile.learning_mode || !next.pretest?.completed
+          || next.sessions.some(item => item.unlocked && item.progress_status !== 'completed' && (item.status !== 'published' || item.contentUnavailableReason))
+      } catch (error) {
+        if (!controller.signal.aborted) setError(error instanceof Error ? error.message : 'Could not refresh the dashboard.')
+      } finally {
+        pending = false
+        if (!controller.signal.aborted) setRefreshing(false)
+      }
+    }
+    const refresh = () => void load()
+    refresh()
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    const timer = window.setInterval(() => { if (waitingForUpdate) refresh() }, STATUS_REFRESH_MS)
+    return () => {
+      controller.abort()
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+      window.clearInterval(timer)
+    }
+  }, [refreshCount])
 
-  if (error) return <DashboardShell label="Student"><div role="alert" className="student-card page-enter border-red-100 bg-red-50 p-5 text-red-800">{error}</div></DashboardShell>
+  if (error && !data) return <DashboardShell label="Student"><div role="alert" className="student-card page-enter border-red-100 bg-red-50 p-5 text-red-800">{error}</div><button type="button" onClick={refreshStatus} disabled={refreshing} className="secondary mt-4 w-auto">Retry dashboard</button></DashboardShell>
   if (!data) return <DashboardShell label="Student"><DashboardSkeleton/></DashboardShell>
 
-  return <StudentDashboardContent data={data}/>
+  return <StudentDashboardContent data={data} error={error} refreshing={refreshing} refreshStatus={refreshStatus}/>
 }
 
-function StudentDashboardContent({ data }: { data: StudentDashboardData }) {
+function StudentDashboardContent({ data, error, refreshing, refreshStatus }: { data: StudentDashboardData; error: string; refreshing: boolean; refreshStatus: () => void }) {
   const { profile } = data
   const firstName = profile.full_name.trim().split(/\s+/)[0]
   const ModeIcon = profile.learning_mode ? modeIcons[profile.learning_mode] : Clock3
@@ -47,13 +86,13 @@ function StudentDashboardContent({ data }: { data: StudentDashboardData }) {
       icon: BarChart3
     }
     if (preCompleted) {
-      const session = data.sessions.find(item => !item.lockedReason && !item.contentUnavailableReason && item.progress_status !== 'completed')
+      const session = data.sessions.find(item => canOpenSession(item, Boolean(profile.learning_mode)) && item.progress_status !== 'completed')
       if (session) return {
         eyebrow: session.progress_status === 'in_progress' ? 'Continue where you left off' : 'Next in your journey',
         title: `Session ${session.session_number}: ${session.title}`,
-        description: session.objective,
+        description: session.contentUnavailableReason ?? session.objective,
         href: `/session/${session.session_number}`,
-        action: session.progress_status === 'in_progress' ? 'Continue learning' : 'Begin session',
+        action: session.contentUnavailableReason ? 'Open session' : session.progress_status === 'in_progress' ? 'Continue learning' : 'Begin session',
         icon: profile.learning_mode ? modeIcons[profile.learning_mode] : BookOpen
       }
     }
@@ -80,12 +119,14 @@ function StudentDashboardContent({ data }: { data: StudentDashboardData }) {
           <p className="mt-4 max-w-xl text-base leading-7 text-cyan-50/90 sm:text-lg">Build your understanding one session at a time. Your progress is saved automatically.</p>
           <div className="mt-6 flex flex-wrap items-center gap-3">
             {continueTask && <Link to={continueTask.href} className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-sun px-5 py-3 font-extrabold text-navy shadow-lg shadow-black/10 transition hover:-translate-y-0.5 hover:bg-amber-300 active:scale-[.98]">{continueTask.action}<ArrowRight size={18}/></Link>}
+            <button type="button" onClick={refreshStatus} disabled={refreshing} className="inline-flex min-h-12 items-center gap-2 rounded-2xl border border-white/30 px-4 py-3 text-sm font-bold text-white disabled:opacity-60"><RefreshCw size={16} className={refreshing ? 'animate-spin' : ''}/>Refresh status</button>
             <InstallAppButton/>
           </div>
         </div>
         <ScienceHeroVisual/>
       </section>
 
+      {error && <p role="alert" className="mt-4 rounded-xl border border-red-100 bg-red-50 p-4 text-sm text-red-800">{error}</p>}
       {!profile.learning_mode && <section className="mt-5 flex items-start gap-4 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-950">
         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-amber-100"><Clock3 size={21}/></span>
         <div><h2 className="font-sans text-base font-extrabold">Your learning mode is being assigned</h2><p className="mt-1 text-sm leading-6 text-amber-800">Your teacher will assign Read & Explore, Listen & Learn, or Watch & Learn. Your required path will unlock after assignment.</p></div>
@@ -123,6 +164,7 @@ function StudentDashboardContent({ data }: { data: StudentDashboardData }) {
             key={session.id}
             session={session}
             index={index}
+            hasMode={Boolean(profile.learning_mode)}
           />)}
         </div>
       </section>
@@ -149,10 +191,10 @@ function StatCard({ icon: Icon, accent, label, value, detail, progress }: { icon
   </article>
 }
 
-function SessionCard({ session, index }: { session: SessionSummary; index: number }) {
+function SessionCard({ session, index, hasMode }: { session: SessionSummary; index: number; hasMode: boolean }) {
   const completed = session.progress_status === 'completed'
   const inProgress = session.progress_status === 'in_progress'
-  const canOpen = !session.lockedReason
+  const canOpen = canOpenSession(session, hasMode)
   const unavailable = canOpen && Boolean(session.contentUnavailableReason)
   const state = !canOpen ? 'Locked' : unavailable ? 'Content unavailable' : completed ? 'Completed' : inProgress ? 'In progress' : 'Available'
   const tone = !canOpen ? 'slate' : unavailable ? 'amber' : completed ? 'emerald' : inProgress ? 'purple' : 'teal'
@@ -174,6 +216,9 @@ function SessionCard({ session, index }: { session: SessionSummary; index: numbe
       </div>
     </div>
     <p className="mt-4 text-sm leading-6 text-slate-600">{reason}</p>
+    {unavailable && Boolean(session.missingParts?.length) && <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-amber-900">
+      {session.missingParts?.map(part => <li key={part.part_number}>Part {part.part_number} · {part.title} — {part.reason}</li>)}
+    </ul>}
     {inProgress && <p className="mt-4 inline-flex items-center gap-2 rounded-xl bg-violet-50 px-3 py-2 text-xs font-bold text-violet-700"><Clock3 size={15}/>You have started this session</p>}
     {completed && <div className="mt-4 flex items-center justify-between rounded-xl bg-emerald-50 px-3 py-2 text-xs text-emerald-800"><span className="font-bold">Session complete</span>{session.score !== null && <span>Assessment: <strong>{session.score}/{session.total_items ?? 5}</strong></span>}</div>}
     {canOpen && <div className="mt-5 flex items-center justify-between text-sm font-extrabold text-science"><span>{unavailable ? 'View session details' : completed ? 'Review session' : inProgress ? 'Continue session' : 'Open session'}</span><ArrowRight size={18}/></div>}

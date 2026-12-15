@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import {
   ArrowLeft, ArrowRight, BookOpen, Check, CheckCircle2, ChevronLeft, ChevronRight,
   Headphones, Languages, Lightbulb, LoaderCircle, LockKeyhole, MessageCircleQuestion,
-  PlayCircle, Volume2, Video, X
+  PlayCircle, RefreshCw, Volume2, Video, X
 } from 'lucide-react'
 import { DashboardShell } from '../components/DashboardShell'
 import { request } from '../lib/api'
@@ -24,21 +24,34 @@ function StudentSession({ number }: { number?: string }) {
   const [responses, setResponses] = useState<Record<string, string>>({})
   const [busyPart, setBusyPart] = useState('')
   const [busyCheck, setBusyCheck] = useState('')
+  const [refreshCount, setRefreshCount] = useState(0)
+  const [refreshing, setRefreshing] = useState(false)
   const articleRef = useRef<HTMLElement>(null)
+  const refreshContent = () => setRefreshCount(count => count + 1)
 
   const applyData = (result: SessionData) => {
     setData(result)
+    setPartIndex(index => Math.min(index, Math.max(0, result.parts.length - 1)))
     setResponses(Object.fromEntries(result.storyChecks.map(check => [check.id, check.response_text ?? ''])))
   }
   const load = () => request<SessionData>(`/student/sessions/${number}`).then(applyData).catch(error => setError(error.message))
 
   useEffect(() => {
     const controller = new AbortController()
-    request<SessionData>(`/student/sessions/${number}`, { signal: controller.signal }).then(applyData).catch(error => {
-      if (!controller.signal.aborted) setError(error.message)
+    setRefreshing(true)
+    request<SessionData>(`/student/sessions/${number}`, { signal: controller.signal }).then(result => {
+      if (controller.signal.aborted) return
+      applyData(result)
+      setError('')
+    }).catch(error => {
+      if (controller.signal.aborted) return
+      setData(null)
+      setError(error.message)
+    }).finally(() => {
+      if (!controller.signal.aborted) setRefreshing(false)
     })
     return () => controller.abort()
-  }, [number])
+  }, [number, refreshCount])
 
   useEffect(() => {
     if (data) articleRef.current?.focus({ preventScroll: true })
@@ -79,7 +92,7 @@ function StudentSession({ number }: { number?: string }) {
     }
   }
 
-  if (error && !data) return <DashboardShell label="SCISENSE"><div className="page-enter"><BackToDashboard/><div role="alert" className="student-card border-amber-100 bg-amber-50 p-5 text-amber-900">{error}</div></div></DashboardShell>
+  if (error && !data) return <DashboardShell label="SCISENSE"><div className="page-enter"><BackToDashboard/><div role="alert" className="student-card border-amber-100 bg-amber-50 p-5 text-amber-900">{error}</div><button type="button" className="secondary mt-4 w-auto" disabled={refreshing} onClick={refreshContent}>Retry session</button></div></DashboardShell>
   if (!data) return <DashboardShell label="SCISENSE"><SessionSkeleton/></DashboardShell>
 
   const ModeIcon = data.mode === 'A' ? BookOpen : data.mode === 'B' ? Headphones : Video
@@ -106,7 +119,18 @@ function StudentSession({ number }: { number?: string }) {
 
       {error && <div role="alert" className="mt-5 rounded-2xl border border-red-100 bg-red-50 p-4 text-sm font-semibold text-red-800">{error}</div>}
       {notice && <div role="status" className="mt-5 flex items-center gap-2 rounded-2xl border border-emerald-100 bg-emerald-50 p-4 text-sm font-bold text-emerald-800"><CheckCircle2 size={18}/>{notice}</div>}
-      {data.contentUnavailableReason && <div role="status" className="mt-5 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900"><LockKeyhole className="mt-0.5 shrink-0" size={19}/><span>{data.contentUnavailableReason}</span></div>}
+      {data.contentUnavailableReason && <section aria-labelledby="unavailable-heading" className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 id="unavailable-heading" className="flex items-center gap-2 font-sans text-base font-bold"><LockKeyhole size={19}/>Content unavailable</h2>
+            <p className="mt-1">{data.contentUnavailableReason}</p>
+          </div>
+          <button type="button" className="secondary w-auto" disabled={refreshing} onClick={refreshContent}><RefreshCw size={16} className={refreshing ? 'animate-spin' : ''}/>Refresh content</button>
+        </div>
+        {Boolean(data.missingParts?.length) && <ul className="mt-3 list-disc space-y-1 pl-5">
+          {data.missingParts?.map(item => <li key={item.part_number}>Part {item.part_number} · {item.title} — {item.reason}</li>)}
+        </ul>}
+      </section>}
 
       {part && <PartStepper parts={data.parts} activeIndex={partIndex} onSelect={setPartIndex}/>}
 
@@ -118,7 +142,7 @@ function StudentSession({ number }: { number?: string }) {
           </div>
           <h2 className="mt-3 text-2xl leading-tight text-navy sm:text-3xl">{part.title}</h2>
 
-          {!part.available && <p className="mt-7 rounded-2xl bg-amber-50 p-4 text-sm font-bold text-amber-900">{data.mode === 'A' ? 'Reading' : data.mode === 'B' ? 'Audio' : 'Captioned video'} is unavailable for this part.</p>}
+          {!part.available && <p className="mt-7 rounded-2xl bg-amber-50 p-4 text-sm font-bold text-amber-900">{part.unavailableReason ?? 'Content is unavailable for this part.'}</p>}
           {part.available && data.mode === 'A' && part.body && <div className="mt-7 text-[1.05rem] leading-8 text-slate-700 sm:text-[1.1rem] sm:leading-9"><InteractiveText text={part.body} terms={data.vocabulary} onSelect={setSelectedTerm}/></div>}
           {part.available && data.mode === 'B' && <AudioLesson part={part} onComplete={completePart}/>}
           {part.available && data.mode === 'C' && <VideoLesson part={part} onComplete={completePart}/>}

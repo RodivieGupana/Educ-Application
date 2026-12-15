@@ -1,7 +1,7 @@
 import 'dotenv/config'
 import assert from 'node:assert/strict'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { mkdtemp, readdir, readFile, rmdir, unlink } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -59,8 +59,9 @@ try {
   const secondQuiz = await addAssessment('session', sessions[1].id, 5)
   const { rows: parts } = await testDb.query(`insert into lesson_parts(session_id,mode,part_number,title,body,source_locator)
     values($1,'A',1,'Read','Official story fixture','fixture'),($1,'B',1,'Listen','Audio production outline','fixture'),
-      ($1,'C',1,'Watch','Video production outline','fixture'),($2,'A',1,'Read again','Second story','fixture')
-    returning id,mode`, [sessions[0].id, sessions[1].id])
+      ($1,'C',1,'Watch','Video production outline','fixture'),($2,'A',1,'Read again','Second story','fixture'),
+      ($1,'B',2,'Listen again','Second audio production outline','fixture')
+    returning id,mode,part_number`, [sessions[0].id, sessions[1].id])
   const { rows: [check] } = await testDb.query(`insert into story_checks(session_id,position,prompt,source_locator)
     values($1,1,'Explain the story.','fixture') returning id`, [sessions[0].id])
 
@@ -102,7 +103,7 @@ try {
   const complete = (cookie: string, partId: string, status = 200) => api(`/student/parts/${partId}/complete`, cookie, status, 'POST', { playbackSeconds: 1 })
 
   await api('/teacher/sessions/1/publish', teacherCookie, 409, 'POST')
-  for (const assessment of [pretest, firstQuiz, secondQuiz]) await api(`/teacher/assessments/${assessment.id}/publish`, teacherCookie, 200, 'POST')
+  for (const assessment of [firstQuiz, secondQuiz]) await api(`/teacher/assessments/${assessment.id}/publish`, teacherCookie, 200, 'POST')
   await api('/teacher/sessions/1/publish', teacherCookie, 200, 'POST')
   await api('/teacher/sessions/2/publish', teacherCookie, 200, 'POST')
 
@@ -113,20 +114,39 @@ try {
     })
     const { cookie } = student
     students.set(mode, cookie)
+    const unassigned = await dashboard(cookie)
+    assert.equal(unassigned.profile.learning_mode, null)
+    assert.match(unassigned.sessions[0].lockedReason, /assigned/)
+    await api(`/student/assessments/${pretest.id}`, cookie, 409)
     await api('/student/sessions/1', cookie, 409)
+    if (mode !== 'A') {
+      await api(`/teacher/students/${student.payload.profile.id}/mode`, teacherCookie, 200, 'PATCH', { mode: 'A' })
+      assert.equal((await dashboard(cookie)).profile.learning_mode, 'A')
+    }
     await api(`/teacher/students/${student.payload.profile.id}/mode`, teacherCookie, 200, 'PATCH', { mode })
+    if (mode === 'A') {
+      const draft = await dashboard(cookie)
+      assert.equal(draft.pretest, undefined)
+      await api(`/student/assessments/${pretest.id}`, cookie, 409)
+      await submit(cookie, pretest, 409)
+      await api('/student/sessions/1', cookie, 403)
+      await api(`/teacher/assessments/${pretest.id}/publish`, teacherCookie, 200, 'POST')
+    }
     await testDb.query(`insert into assessment_attempts(student_id,assessment_id,official,submitted_at)
       values($1,$2,false,now())`, [student.payload.profile.id, pretest.id])
     const before = await dashboard(cookie)
     assert.equal(before.profile.learning_mode, mode)
     assert.equal(before.sessions.length, 8)
     assert.equal(before.sessions[0].status, 'published')
+    assert.equal(before.sessions[0].accessStatus, 'locked')
     assert.match(before.sessions[0].lockedReason, /Pre-Test/)
+    assert.equal((await api(`/student/assessments/${pretest.id}`, cookie)).payload.questions.length, 30)
     await api('/student/sessions/1', cookie, 403)
     const result = await submit(cookie, pretest)
     assert.equal(result.payload.score, 0)
     const after = await dashboard(cookie)
     assert.equal(after.sessions[0].lockedReason, null)
+    assert.equal(after.sessions[0].accessStatus, mode === 'A' ? 'available' : 'content_unavailable')
     assert.match(after.sessions[1].lockedReason, /Session 1/)
     assert.match(after.sessions[2].lockedReason, /published/)
     await api('/student/sessions/2', cookie, 403)
@@ -134,7 +154,8 @@ try {
     const lesson = await detail(cookie)
     assert.equal(lesson.mode, mode)
     const ownPart = parts.find(part => part.mode === mode)
-    assert.deepEqual(lesson.parts.map((part: { id: string }) => part.id), [ownPart.id])
+    const assignedParts = mode === 'B' ? [ownPart.id, parts[4].id] : [ownPart.id]
+    assert.deepEqual(lesson.parts.map((part: { id: string }) => part.id), assignedParts)
     assert.equal(lesson.storyChecks.length, mode === 'A' ? 1 : 0)
     if (mode === 'A') {
       assert.equal(lesson.parts[0].body, 'Official story fixture')
@@ -165,13 +186,34 @@ try {
     await complete(cookie, part.id, 409)
     if (mode === 'C') {
       await api(`/teacher/media/${asset.id}/publish`, teacherCookie, 409, 'POST')
+      const unavailableVideo = await detail(cookie)
+      assert.deepEqual(unavailableVideo.missingParts, [{ part_number: 1, title: 'Watch', reason: 'WebVTT captions are missing or unavailable.' }])
       await upload(captions, `/teacher/media/${asset.id}/caption`, 200)
     }
     await api(`/teacher/media/${asset.id}/publish`, teacherCookie, 200, 'POST')
+    // Existing records can belong to a lesson part without the redundant session ID.
+    await testDb.query('update media_assets set session_id=null where id=$1', [asset.id])
+    const teacherMedia = (await api('/teacher/sessions/1/media', teacherCookie)).payload
+    assert.equal(teacherMedia.parts.find((item: { asset_id: string }) => item.asset_id === asset.id).status, 'published')
     const lesson = await detail(cookie)
-    assert.equal(lesson.contentUnavailableReason, null)
     assert.equal(lesson.parts[0].storage_path, stored.storage_path)
-    assert.equal((await dashboard(cookie)).sessions[0].contentUnavailableReason, null)
+    await api(`/student/parts/${part.id}/complete`, cookie, 409, 'POST', { playbackSeconds: 0 })
+    if (mode === 'B') {
+      assert.match(lesson.contentUnavailableReason, /audio/)
+      assert.equal(lesson.parts[1].available, false)
+      assert.deepEqual(lesson.missingParts, [{ part_number: 2, title: 'Listen again', reason: 'Audio has not been uploaded.' }])
+      const partial = (await dashboard(cookie)).sessions[0]
+      assert.equal(partial.unlocked, true)
+      assert.equal(partial.accessStatus, 'content_unavailable')
+      assert.deepEqual(partial.missingParts, lesson.missingParts)
+      await complete(cookie, part.id)
+      await complete(cookie, parts[4].id, 409)
+      await submit(cookie, firstQuiz, 409)
+      await api('/student/sessions/2', cookie, 403)
+    } else {
+      assert.equal(lesson.contentUnavailableReason, null)
+      assert.equal((await dashboard(cookie)).sessions[0].contentUnavailableReason, null)
+    }
     const stream = await fetch(mediaUrl, { headers: { Cookie: cookie, Range: 'bytes=0-15' } })
     assert.equal(stream.status, 206)
     assert.equal(stream.headers.get('content-type'), file.type)
@@ -182,11 +224,22 @@ try {
       const track = await fetch(`${base}/media/${lesson.parts[0].caption_path}`, { headers: { Cookie: cookie } })
       assert.equal(track.status, 200)
       assert.match(await track.text(), /^WEBVTT/)
+      const captionFile = path.join(mediaRoot, lesson.parts[0].caption_path)
+      const recordedCaptions = await readFile(captionFile)
+      await unlink(captionFile)
+      assert.deepEqual((await detail(cookie)).missingParts, [{ part_number: 1, title: 'Watch', reason: 'WebVTT captions are missing or unavailable.' }])
+      await complete(cookie, part.id, 409)
+      assert.equal((await fetch(mediaUrl, { headers: { Cookie: cookie } })).status, 404)
+      await writeFile(captionFile, recordedCaptions)
     }
   }
 
+  const secondAudio = await upload(audio, `/teacher/parts/${parts[4].id}/media`)
+  await api(`/teacher/media/${secondAudio.payload.asset.id}/publish`, teacherCookie, 200, 'POST')
+  assert.equal((await dashboard(students.get('B')!)).sessions[0].accessStatus, 'available')
+  await complete(students.get('B')!, parts[4].id)
   const readiness = (await api('/teacher/content-readiness', teacherCookie)).payload.sessions[0]
-  assert.deepEqual([readiness.read_parts, readiness.audio_assets, readiness.video_assets], [1, 1, 1])
+  assert.deepEqual([readiness.read_parts, readiness.audio_assets, readiness.video_assets], [1, 2, 1])
   for (const [mode, cookie] of students) {
     await complete(cookie, parts.find(part => part.mode === mode).id)
     if (mode === 'A') {
@@ -197,6 +250,7 @@ try {
     assert.equal(assessment.payload.questions.length, 5)
     assert.equal((await submit(cookie, firstQuiz)).payload.score, 0)
     const summary = await dashboard(cookie)
+    await api(`/teacher/students/${summary.profile.id}/mode`, teacherCookie, 409, 'PATCH', { mode: mode === 'A' ? 'B' : 'A' })
     assert.equal(summary.sessions[0].progress_status, 'completed')
     assert.equal(summary.sessions[1].lockedReason, null)
     const next = await detail(cookie, 2)
@@ -205,11 +259,13 @@ try {
     await api('/student/sessions/3', cookie, 409)
   }
 
-  const { rows: [storage] } = await testDb.query("select storage_path from media_assets where kind='audio'")
+  const { rows: [storage] } = await testDb.query("select storage_path from media_assets where lesson_part_id=$1", [parts[1].id])
   await unlink(path.join(mediaRoot, storage.storage_path))
   const listener = students.get('B')!
   assert.match((await dashboard(listener)).sessions[0].contentUnavailableReason, /audio/)
-  assert.equal((await detail(listener)).parts[0].storage_path, null)
+  const missingAudio = await detail(listener)
+  assert.equal(missingAudio.parts[0].storage_path, null)
+  assert.deepEqual(missingAudio.missingParts, [{ part_number: 1, title: 'Listen', reason: 'Audio file is missing or unavailable.' }])
   assert.equal((await dashboard(listener)).sessions[0].progress_status, 'completed')
   const reader = students.get('A')!
   await complete(reader, parts[3].id)
